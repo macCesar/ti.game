@@ -32,6 +32,7 @@ public class DampingCheck {
  static class Sprite {
  float x,y,velocityX,velocityY,rotation,angularVelocity,thrust,gravity,gravityX,linearDamping,maxFallSpeed;
  float maxSpeed=500,throttle,enginePower=600,steering,turnRate=200,grip=4,drag=.6f,skidThreshold;
+ float[] gearSpeeds; int gear, engineRpm;
  float frameAccelX,frameAccelY,frameDeltaX,frameDeltaY,wrapShift,wrapX,flashRemaining;
  boolean screenFixed,carMode,skidMarks,drifting,wrapWorldX; int wallSide; float driveX,driveY,driveTolerance;
  Scene scene; Path path; SpriteEventListener eventListener; float[] pathOut=new float[3];
@@ -39,6 +40,7 @@ public class DampingCheck {
  void emitSkidMarks(float a,float b,float c,float d,float e,float f){}
  UPDATE
  CAR
+ """ + method('android/src/ti/game/engine/Sprite.java', 'private void updateGears(') + r"""
  FINISH
  }
  static int failures=0,checks=0;
@@ -107,6 +109,9 @@ OBJC = r"""
 FLOATS
 BOOLS
 @property NSInteger wallSide;
+@property (copy) NSArray<NSNumber *> *gearSpeeds;
+@property NSInteger gear;
+@property int engineRpm;
 @property TGScene *scene;
 @property TGPath *path;
 @property id<TGSpriteEventListener> eventListener;
@@ -119,6 +124,7 @@ BOOLS
 - (void)emitSkidMarksFwdX:(float)a fwdY:(float)b rightX:(float)c rightY:(float)d vLateral:(float)e threshold:(float)f{}
 UPDATE
 CAR
+""" + method('ios/Classes/TGSprite.m', '- (void)updateGears:') + r"""
 FINISH
 @end
 static int failures=0,checks=0;
@@ -163,11 +169,11 @@ int main(void){@autoreleasepool {
 """
 
 
-def run():
+def run(java_template=JAVA, objc_template=OBJC):
     failures = []
     with tempfile.TemporaryDirectory(prefix='ti-game-damping-') as directory:
         folder = Path(directory)
-        java = JAVA.replace('UPDATE', method('android/src/ti/game/engine/Sprite.java', 'public void update(float dt)')).replace('CAR', method('android/src/ti/game/engine/Sprite.java', 'private void updateCar(float dt)'))
+        java = java_template.replace('UPDATE', method('android/src/ti/game/engine/Sprite.java', 'public void update(float dt)')).replace('CAR', method('android/src/ti/game/engine/Sprite.java', 'private void updateCar(float dt)'))
         source = (ROOT / 'android/src/ti/game/engine/Sprite.java').read_text()
         java = java.replace('FINISH', method('android/src/ti/game/engine/Sprite.java', 'void finishDamping(') if 'void finishDamping(' in source else 'void finishDamping(){}')
         (folder / 'DampingCheck.java').write_text(java)
@@ -175,7 +181,7 @@ def run():
         failures.append(subprocess.run(['java', '-cp', directory, 'DampingCheck']).returncode)
         if platform.system() == 'Darwin':
             fields = 'x y velocityX velocityY rotation angularVelocity thrust gravity gravityX linearDamping maxSpeed throttle enginePower steering turnRate grip drag skidThreshold frameAccelX frameAccelY frameDeltaX frameDeltaY wrapShift wrapX flashRemaining maxFallSpeed'.split()
-            objc = OBJC.replace('FLOATS', '\n'.join('@property float '+f+';' for f in fields)).replace('BOOLS', '\n'.join('@property BOOL '+f+';' for f in 'carMode skidMarks drifting wrapWorldX screenFixed'.split()))
+            objc = objc_template.replace('FLOATS', '\n'.join('@property float '+f+';' for f in fields)).replace('BOOLS', '\n'.join('@property BOOL '+f+';' for f in 'carMode skidMarks drifting wrapWorldX screenFixed'.split()))
             objc = objc.replace('UPDATE', method('ios/Classes/TGSprite.m', '- (void)update:(float)dt')).replace('CAR', method('ios/Classes/TGSprite.m', '- (void)updateCar:(float)dt'))
             source = (ROOT / 'ios/Classes/TGSprite.m').read_text()
             objc = objc.replace('FINISH', method('ios/Classes/TGSprite.m', '- (void)finishDamping') if '- (void)finishDamping' in source else '- (void)finishDamping{}')
