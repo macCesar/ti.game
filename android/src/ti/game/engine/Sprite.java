@@ -365,6 +365,10 @@ public class Sprite
 	public volatile float turnRate = 200f;    // deg/s at full steering and speed
 	public volatile float grip = 4f;          // lateral friction, 1/s — lower = more drift
 	public volatile float drag = 0.6f;        // longitudinal friction, 1/s
+	// Optional instrumentation only. Replace the whole array, never mutate it.
+	public volatile float[] gearSpeeds;
+	public volatile int gear;
+	public volatile int engineRpm;
 
 	// Idle animation: a gentle organic wobble — rotation and position
 	// oscillate by up to idleRotation degrees / idleMovement px around the
@@ -801,6 +805,11 @@ public class Sprite
 			vForward = -maxSpeed * 0.4f;
 		}
 
+		float[] speeds = gearSpeeds;
+		if (speeds != null) {
+			updateGears(vForward, speeds);
+		}
+
 		// Recompose along the (updated) heading
 		rad = Math.toRadians(rotation);
 		fwdX = (float) Math.sin(rad);
@@ -818,6 +827,29 @@ public class Sprite
 		if (skidMarks) {
 			emitSkidMarks(fwdX, fwdY, rightX, rightY, vLateral, threshold);
 		}
+	}
+
+	/** Simulated tachometer. Use the car's forward speed, excluding sideways drift. */
+	private void updateGears(float speed, float[] speeds)
+	{
+		int next = 0;
+		float revs = 0f;
+		if (speed >= 1f) {
+			next = Math.max(1, Math.min(gear, speeds.length));
+			while (next < speeds.length && speed >= speeds[next - 1]) {
+				next++;
+			}
+			// Leave a gap between shifts so a small speed change can't flip gears.
+			while (next > 1 && speed < 0.8f * speeds[next - 2]) {
+				next--;
+			}
+			revs = speed / speeds[next - 1];
+		} else if (speed <= -1f) {
+			next = -1;
+			revs = -speed / (0.4f * speeds[speeds.length - 1]);
+		}
+		gear = next;
+		engineRpm = Math.round(900f + (7500f - 900f) * Math.min(1f, revs));
 	}
 
 	/** Appends one trail segment per rear tire while drifting. GL thread. */

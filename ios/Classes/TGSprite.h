@@ -346,6 +346,10 @@ typedef NS_ENUM(int, TGSolidMode) {
 @property (atomic, assign) float turnRate;    // deg/s at full steering and speed
 @property (atomic, assign) float grip;        // lateral friction, 1/s — lower = more drift
 @property (atomic, assign) float drag;        // longitudinal friction, 1/s
+// Optional instrumentation only. Replace the whole array, never mutate it.
+@property (atomic, copy) NSArray<NSNumber *> *gearSpeeds;
+@property (atomic, assign) NSInteger gear;
+@property (atomic, assign) int engineRpm;
 
 // Idle wobble
 @property (atomic, assign) BOOL idleAnimation;

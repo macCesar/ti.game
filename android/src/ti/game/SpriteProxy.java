@@ -268,6 +268,9 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 		if (options.containsKey("carMode")) {
 			sprite.carMode = TiConvert.toBoolean(options.get("carMode"), false);
 		}
+		if (options.containsKey("gearSpeeds")) {
+			setGearSpeeds(options.get("gearSpeeds"));
+		}
 		if (options.containsKey("enginePower")) {
 			sprite.enginePower = TiConvert.toFloat(options.get("enginePower"), sprite.enginePower);
 		}
@@ -1016,6 +1019,58 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 	public void setCarMode(boolean value)
 	{
 		sprite.carMode = value;
+		if (!value) {
+			sprite.gear = 0;
+			sprite.engineRpm = sprite.gearSpeeds == null ? 0 : 900;
+		}
+	}
+
+	@Kroll.setProperty
+	public void setGearSpeeds(Object value)
+	{
+		if (!(value instanceof Object[])) {
+			return;
+		}
+		Object[] input = (Object[]) value;
+		float[] speeds = new float[input.length];
+		float previous = 0f;
+		for (int i = 0; i < input.length; i++) {
+			if (!(input[i] instanceof Number)) {
+				return;
+			}
+			float speed = ((Number) input[i]).floatValue();
+			if (!Float.isFinite(speed) || speed <= previous) {
+				return;
+			}
+			speeds[i] = speed;
+			previous = speed;
+		}
+		sprite.gearSpeeds = speeds.length == 0 ? null : speeds;
+		sprite.gear = 0;
+		sprite.engineRpm = speeds.length == 0 ? 0 : 900;
+	}
+
+	@Kroll.getProperty
+	public Object[] getGearSpeeds()
+	{
+		float[] speeds = sprite.gearSpeeds;
+		Object[] result = new Object[speeds == null ? 0 : speeds.length];
+		for (int i = 0; i < result.length; i++) {
+			result[i] = speeds[i];
+		}
+		return result;
+	}
+
+	@Kroll.getProperty
+	public int getGear()
+	{
+		return sprite.carMode && sprite.gearSpeeds != null ? sprite.gear : 0;
+	}
+
+	@Kroll.getProperty
+	public int getEngineRpm()
+	{
+		return sprite.carMode && sprite.gearSpeeds != null ? sprite.engineRpm : 0;
 	}
 
 	@Kroll.getProperty

@@ -507,6 +507,11 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 		vForward = -maxSpeed * 0.4f;
 	}
 
+	NSArray<NSNumber *> *speeds = self.gearSpeeds;
+	if (speeds) {
+		[self updateGears:vForward speeds:speeds];
+	}
+
 	// Recompose along the (updated) heading
 	rad = self.rotation * (float)M_PI / 180.0f;
 	fwdX = sinf(rad);
@@ -525,6 +530,30 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 		[self emitSkidMarksFwdX:fwdX fwdY:fwdY rightX:rightX rightY:rightY
 					   vLateral:vLateral threshold:threshold];
 	}
+}
+
+/** Simulated tachometer. Use the car's forward speed, excluding sideways drift. */
+- (void)updateGears:(float)speed speeds:(NSArray<NSNumber *> *)speeds
+{
+	NSInteger next = 0;
+	float revs = 0.0f;
+	if (speed >= 1.0f) {
+		NSInteger count = (NSInteger)speeds.count;
+		next = MAX(1, MIN(self.gear, count));
+		while (next < count && speed >= speeds[next - 1].floatValue) {
+			next++;
+		}
+		// Leave a gap between shifts so a small speed change can't flip gears.
+		while (next > 1 && speed < 0.8f * speeds[next - 2].floatValue) {
+			next--;
+		}
+		revs = speed / speeds[next - 1].floatValue;
+	} else if (speed <= -1.0f) {
+		next = -1;
+		revs = -speed / (0.4f * speeds.lastObject.floatValue);
+	}
+	self.gear = next;
+	self.engineRpm = (int)roundf(900.0f + (7500.0f - 900.0f) * MIN(1.0f, revs));
 }
 
 /** Appends one trail segment per rear tire while drifting. Render thread. */

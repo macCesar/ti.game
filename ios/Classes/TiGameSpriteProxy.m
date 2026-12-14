@@ -5,6 +5,7 @@
 #import "TGTween.h"
 #import "TiGameSpriteSheetProxy.h"
 #import "TGValues.h"
+#import <math.h>
 
 @implementation TiGameSpriteProxy {
 	TiGameSpriteSheetProxy *_sheetProxy;
@@ -584,11 +585,52 @@ static NSSet<NSString *> *toGroupSet(id value)
 - (void)setCarMode:(id)value
 {
 	self.sprite.carMode = [TiUtils boolValue:value def:NO];
+	if (!self.sprite.carMode) {
+		self.sprite.gear = 0;
+		self.sprite.engineRpm = self.sprite.gearSpeeds ? 900 : 0;
+	}
 }
 
 - (NSNumber *)carMode
 {
 	return @(self.sprite.carMode);
+}
+
+- (void)setGearSpeeds:(id)value
+{
+	if (![value isKindOfClass:[NSArray class]]) {
+		return;
+	}
+	NSArray *speeds = value;
+	float previous = 0.0f;
+	for (id item in speeds) {
+		if (![item isKindOfClass:[NSNumber class]] || CFGetTypeID((__bridge CFTypeRef)item) == CFBooleanGetTypeID()) {
+			return;
+		}
+		float speed = [item floatValue];
+		if (!isfinite(speed) || speed <= previous) {
+			return;
+		}
+		previous = speed;
+	}
+	self.sprite.gearSpeeds = speeds.count ? speeds : nil;
+	self.sprite.gear = 0;
+	self.sprite.engineRpm = speeds.count ? 900 : 0;
+}
+
+- (NSArray *)gearSpeeds
+{
+	return self.sprite.gearSpeeds ?: @[];
+}
+
+- (NSNumber *)gear
+{
+	return @(self.sprite.carMode && self.sprite.gearSpeeds ? self.sprite.gear : 0);
+}
+
+- (NSNumber *)engineRpm
+{
+	return @(self.sprite.carMode && self.sprite.gearSpeeds ? self.sprite.engineRpm : 0);
 }
 
 - (void)setThrottle:(id)value
