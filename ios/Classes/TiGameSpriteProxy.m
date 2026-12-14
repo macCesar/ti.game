@@ -683,6 +683,36 @@ static NSSet<NSString *> *toGroupSet(id value)
 	return @(self.sprite.turnRate);
 }
 
+- (void)setWheelbase:(id)value
+{
+	if ([value isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID()) {
+		float base = [value floatValue];
+		if (isfinite(base) && base >= 0.0f) {
+			self.sprite.wheelbase = base;
+		}
+	}
+}
+
+- (NSNumber *)wheelbase
+{
+	return @(self.sprite.wheelbase);
+}
+
+- (void)setMaxSteeringAngle:(id)value
+{
+	if ([value isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID()) {
+		float angle = [value floatValue];
+		if (angle >= 0.0f && angle < 90.0f) {
+			self.sprite.maxSteeringAngle = angle;
+		}
+	}
+}
+
+- (NSNumber *)maxSteeringAngle
+{
+	return @(self.sprite.maxSteeringAngle);
+}
+
 - (void)setGrip:(id)value
 {
 	self.sprite.grip = [TiUtils floatValue:value def:4];

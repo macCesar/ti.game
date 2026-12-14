@@ -102,6 +102,7 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 		_maxSpeed = 500.0f;
 		_mass = 1.0f;
 		_turnRate = 200.0f;
+		_maxSteeringAngle = 30.0f;
 		_grip = 4.0f;
 		_drag = 0.6f;
 		_idleRotation = 3.0f;
@@ -493,8 +494,11 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	float vLateral = velocityX * rightX + velocityY * rightY;
 
 	float maxSpeed = self.maxSpeed;
-	float steerFactor = MAX(-1.0f, MIN(1.0f, vForward / (maxSpeed * 0.25f)));
-	self.rotation += self.steering * self.turnRate * steerFactor * dt;
+	float base = self.wheelbase;
+	if (base == 0.0f) {
+		float steerFactor = MAX(-1.0f, MIN(1.0f, vForward / (maxSpeed * 0.25f)));
+		self.rotation += self.steering * self.turnRate * steerFactor * dt;
+	}
 
 	float motor = self.throttle * self.enginePower;
 	vForward += motor * dt;
@@ -505,6 +509,14 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 		vForward = maxSpeed;
 	} else if (vForward < -maxSpeed * 0.4f) {
 		vForward = -maxSpeed * 0.4f;
+	}
+
+	// Bicycle model: the signed distance traveled this step determines
+	// the heading change. A fixed steering angle gives a fixed radius.
+	if (base > 0.0f) {
+		float input = MAX(-1.0f, MIN(1.0f, self.steering));
+		double angle = input * self.maxSteeringAngle * M_PI / 180.0;
+		self.rotation += (float)(vForward * dt * tan(angle) / base * 180.0 / M_PI);
 	}
 
 	NSArray<NSNumber *> *speeds = self.gearSpeeds;

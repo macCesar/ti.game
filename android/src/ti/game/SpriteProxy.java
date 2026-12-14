@@ -280,6 +280,12 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 		if (options.containsKey("turnRate")) {
 			sprite.turnRate = TiConvert.toFloat(options.get("turnRate"), sprite.turnRate);
 		}
+		if (options.containsKey("wheelbase")) {
+			setWheelbase(options.get("wheelbase"));
+		}
+		if (options.containsKey("maxSteeringAngle")) {
+			setMaxSteeringAngle(options.get("maxSteeringAngle"));
+		}
 		if (options.containsKey("grip")) {
 			sprite.grip = TiConvert.toFloat(options.get("grip"), sprite.grip);
 		}
@@ -1131,6 +1137,40 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 	public void setTurnRate(float value)
 	{
 		sprite.turnRate = value;
+	}
+
+	@Kroll.getProperty
+	public float getWheelbase()
+	{
+		return sprite.wheelbase;
+	}
+
+	@Kroll.setProperty
+	public void setWheelbase(Object value)
+	{
+		if (value instanceof Number) {
+			float base = ((Number) value).floatValue();
+			if (Float.isFinite(base) && base >= 0f) {
+				sprite.wheelbase = base;
+			}
+		}
+	}
+
+	@Kroll.getProperty
+	public float getMaxSteeringAngle()
+	{
+		return sprite.maxSteeringAngle;
+	}
+
+	@Kroll.setProperty
+	public void setMaxSteeringAngle(Object value)
+	{
+		if (value instanceof Number) {
+			float angle = ((Number) value).floatValue();
+			if (angle >= 0f && angle < 90f) {
+				sprite.maxSteeringAngle = angle;
+			}
+		}
 	}
 
 	@Kroll.getProperty

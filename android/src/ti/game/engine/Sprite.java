@@ -363,6 +363,8 @@ public class Sprite
 	public volatile float enginePower = 600f; // forward acceleration, px/s^2
 	public volatile float maxSpeed = 500f;    // px/s (reverse caps at 40%)
 	public volatile float turnRate = 200f;    // deg/s at full steering and speed
+	public volatile float wheelbase = 0f;     // axle spacing in px, 0 keeps turnRate steering
+	public volatile float maxSteeringAngle = 30f; // front wheel angle in degrees at full lock
 	public volatile float grip = 4f;          // lateral friction, 1/s — lower = more drift
 	public volatile float drag = 0.6f;        // longitudinal friction, 1/s
 	// Optional instrumentation only. Replace the whole array, never mutate it.
@@ -791,8 +793,11 @@ public class Sprite
 		float vForward = velocityX * fwdX + velocityY * fwdY;
 		float vLateral = velocityX * rightX + velocityY * rightY;
 
-		float steerFactor = Math.max(-1f, Math.min(1f, vForward / (maxSpeed * 0.25f)));
-		rotation += steering * turnRate * steerFactor * dt;
+		float base = wheelbase;
+		if (base == 0f) {
+			float steerFactor = Math.max(-1f, Math.min(1f, vForward / (maxSpeed * 0.25f)));
+			rotation += steering * turnRate * steerFactor * dt;
+		}
 
 		float motor = throttle * enginePower;
 		vForward += motor * dt;
@@ -803,6 +808,14 @@ public class Sprite
 			vForward = maxSpeed;
 		} else if (vForward < -maxSpeed * 0.4f) {
 			vForward = -maxSpeed * 0.4f;
+		}
+
+		// Bicycle model: the signed distance traveled this step determines
+		// the heading change. A fixed steering angle gives a fixed radius.
+		if (base > 0f) {
+			float input = Math.max(-1f, Math.min(1f, steering));
+			double angle = Math.toRadians(input * maxSteeringAngle);
+			rotation += (float) Math.toDegrees(vForward * dt * Math.tan(angle) / base);
 		}
 
 		float[] speeds = gearSpeeds;

@@ -33,6 +33,7 @@ public class DampingCheck {
  float x,y,velocityX,velocityY,rotation,angularVelocity,thrust,gravity,gravityX,linearDamping,maxFallSpeed;
  float maxSpeed=500,throttle,enginePower=600,steering,turnRate=200,grip=4,drag=.6f,skidThreshold;
  float[] gearSpeeds; int gear, engineRpm;
+ float wheelbase, maxSteeringAngle=30;
  float frameAccelX,frameAccelY,frameDeltaX,frameDeltaY,wrapShift,wrapX,flashRemaining;
  boolean screenFixed,carMode,skidMarks,drifting,wrapWorldX; int wallSide; float driveX,driveY,driveTolerance;
  Scene scene; Path path; SpriteEventListener eventListener; float[] pathOut=new float[3];
@@ -112,6 +113,7 @@ BOOLS
 @property (copy) NSArray<NSNumber *> *gearSpeeds;
 @property NSInteger gear;
 @property int engineRpm;
+@property float wheelbase, maxSteeringAngle;
 @property TGScene *scene;
 @property TGPath *path;
 @property id<TGSpriteEventListener> eventListener;
@@ -130,7 +132,7 @@ FINISH
 static int failures=0,checks=0;
 static void check(BOOL ok,const char *name){checks++;if(!ok){failures++;fprintf(stderr,"FAIL Obj-C: %s\n",name);}}
 static void closeEnough(float got,float want,const char *name){check(fabsf(got-want)<.0001f,name);}
-static TGSprite *sprite(void){TGSprite *s=[TGSprite new];s.maxSpeed=500;s.enginePower=600;s.turnRate=200;s.grip=4;s.drag=.6f;return s;}
+static TGSprite *sprite(void){TGSprite *s=[TGSprite new];s.maxSpeed=500;s.enginePower=600;s.turnRate=200;s.maxSteeringAngle=30;s.grip=4;s.drag=.6f;return s;}
 int main(void){@autoreleasepool {
  for(int fps=30;fps<=120;fps*=2)for(int thrust=100;thrust<=220;thrust+=120){
  TGSprite *s=sprite();s.thrust=thrust;s.linearDamping=1.2f;float dt=1.0f/fps;[s update:dt];
