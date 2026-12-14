@@ -147,7 +147,8 @@ module.exports = function () {
 			gearSpeeds: [0.32, 0.50, 0.68, 0.84, 1.15].map(function (ratio) {
 				return MAX_SPEED * ratio;
 			}),
-			turnRate: 210,
+			wheelbase: CAR_SIZE * 0.6,
+			maxSteeringAngle: 23,    // degrees at full lock; omit wheelbase to use turnRate
 			grip: 3.2,               // low lateral grip = drifts in fast corners
 			drag: 0.8,
 			skidMarks: true,         // rear tires leave fading marks while drifting

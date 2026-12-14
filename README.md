@@ -481,7 +481,7 @@ reports them.
 | Plain velocity | `velocityX/Y` (px/s), `gravity` (px/s²) | Flappy, projectiles, falling |
 | Platformer | velocity + `solidWith`, `onGround`, `land` event, `onWallLeft`/`onWallRight`, `wallhit` event | Mario-style run & jump, wall jumps |
 | Bouncing body | `restitution` (0..1) on top of `solidWith` | Balls, pinball-ish |
-| Car (`carMode`) | `throttle`, `steering` (-1..1); `enginePower`, `maxSpeed`, `turnRate`, `grip`, `drag` | Top-down racer with drift |
+| Car (`carMode`) | `throttle`, `steering` (-1..1); `enginePower`, `maxSpeed`, `turnRate`, `wheelbase`, `maxSteeringAngle`, `grip`, `drag` | Top-down racer with drift |
 | Newtonian flight | `thrust` (px/s² along heading), `angularVelocity` (deg/s), `maxSpeed` | Asteroids |
 
 Notes:
@@ -1252,7 +1252,7 @@ also accepts later assignments, while Android does not expose a setter.
 | Sheet and touch | `sheet`: `null`; `frame`: `0`; no animations; `tileRepeat`: `false`; `draggable`, `pinchable`, `rotatable`: `false`; `touchEnabled`: `true` |
 | Motion | `velocityX`, `velocityY`, `gravity`, `gravityX`, `linearDamping`, `angularVelocity`, `thrust`, `wrapX`, `wrapShift`: `0`; `maxSpeed`: `500`; `wrapAround`, `wrapWorldX`: `false` |
 | Solids and collision | no groups; wall/ground flags: `false`; `wallSlideSpeed`: `0`; `restitution`: `0`; `impactThreshold`: `40`; `oneWay`: `false`; `carryRiders`: `true`; `solidMode`: `'block'`; hitbox scales: `1`; `hitboxShape`: `'rect'`; `swept`, `debug`: `false` |
-| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0` |
+| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `wheelbase`: `0`; `maxSteeringAngle`: `30`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0` |
 | Idle and color | `idleAnimation`: `false`; `idleRotation`: `3`; `idleMovement`: `4`; `idleSpeed`: `1`; no tint or glow color; `glowBlur`: `0`; `glowOpacity`: `1`; `blend`: `'normal'` |
 
 #### Transform
@@ -1351,7 +1351,9 @@ device test as well.
 | `throttle` | -1 (brake/reverse) .. 1 (gas) |
 | `steering` | -1 (left) .. 1 (right) |
 | `enginePower` | Forward acceleration, px/s² (default 600) |
-| `turnRate` | deg/s at full steering and speed (default 200) |
+| `turnRate` | deg/s at full steering and speed (default 200), used when `wheelbase` is zero |
+| `wheelbase` | Distance between axles in world pixels. Positive values enable bicycle steering. Zero (default) restores `turnRate` |
+| `maxSteeringAngle` | Front wheel angle in degrees at full lock, from 0 up to but excluding 90 (default 30) |
 | `grip` | Lateral friction, 1/s (default 4) — lower = more drift |
 | `drag` | Longitudinal friction, 1/s (default 0.6) |
 | `skidMarks` | Rear tires leave fading marks while drifting |
@@ -1360,6 +1362,14 @@ device test as well.
 | `gearSpeeds` | Forward speed at redline for each simulated gear in px/s. An empty array disables the gauges |
 | `gear` | Simulated automatic gear (read-only). Reverse is -1, neutral is 0 and forward gears start at 1 |
 | `engineRpm` | Simulated engine speed in revolutions per minute (read-only). Both gauges read 0 with `carMode` off or no gears configured |
+
+Set `wheelbase` to steer by curvature. The front wheel angle is
+`steering * maxSteeringAngle` with the input limited to ±1. The turn
+radius is `wheelbase / tan(angle)` in the absence of lateral slip.
+For example, `wheelbase: 32, maxSteeringAngle: 23` gives a radius of
+about 75 px at full lock and 157 px at half lock. Higher speed covers
+the same arc sooner. Reversing flips the turn and a stationary car
+doesn't rotate. Both properties are live and ignore invalid values.
 
 For a tachometer or engine sound, supply a strictly increasing array of
 positive, finite numbers. Assign a new array to change it. The sprite
