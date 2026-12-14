@@ -51,6 +51,12 @@ module.exports = function () {
 		lapLabel.y = H * 0.07;
 		gameView.add(lapLabel);
 
+		var gauge = Game.createText({
+			text: 'Gear 0 - 900 RPM', screenFixed: true, zIndex: 100,
+			x: W / 2, y: lapLabel.y + 12 * lapLabel.scale, scale: lapLabel.scale
+		});
+		gameView.add(gauge);
+
 		// Keep the track above the on-screen controls
 		// Measure the canvas scale, independently of the Mac window size.
 		var density = W / gameView.rect.width;
@@ -138,6 +144,9 @@ module.exports = function () {
 			carMode: true,
 			enginePower: MAX_SPEED * 1.1,
 			maxSpeed: MAX_SPEED,
+			gearSpeeds: [0.32, 0.50, 0.68, 0.84, 1.15].map(function (ratio) {
+				return MAX_SPEED * ratio;
+			}),
 			turnRate: 210,
 			grip: 3.2,               // low lateral grip = drifts in fast corners
 			drag: 0.8,
@@ -147,6 +156,13 @@ module.exports = function () {
 			collidesWith: ['checkpoint', 'goal']
 		});
 		gameView.add(car);
+
+		var timer = gameView.every(100, function () {
+			gauge.text = 'Gear ' + car.gear + ' - ' + car.engineRpm + ' RPM';
+		});
+		win.addEventListener('close', function () {
+			gameView.cancelTimer(timer);
+		});
 
 		// --- Laps --------------------------------------------------------
 

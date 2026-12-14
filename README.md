@@ -535,7 +535,8 @@ Notes:
   cornering at speed keeps sideways momentum. Lower `grip` = more drift.
   `skidMarks: true` leaves fading rubber trails while drifting
   (`skidThreshold` tunes what counts, read-only `drifting` reports it —
-  handy for sound effects).
+  handy for sound effects). Set `gearSpeeds` for a simulated gear
+  indicator and tachometer, as in the Racing example.
 - **Camera**: sprites live in world coordinates; `cameraX`/`cameraY` on
   the GameView scroll the view, `cameraScale` zooms around the view
   center, and `cameraBounds` clamps the visible rect into a level rect.
@@ -1241,7 +1242,7 @@ OpenGL ES 2.0 backend it requires a power-of-two texture.
 ### Sprite
 
 Sprite properties are live and R/W unless noted here. `animation`,
-`attachedTo`, `drifting`, `onGround`, `onWallLeft` and `onWallRight` are
+`attachedTo`, `drifting`, `gear`, `engineRpm`, `onGround`, `onWallLeft` and `onWallRight` are
 read-only. `animations` is portable only as a `createSprite()` option: iOS
 also accepts later assignments, while Android does not expose a setter.
 
@@ -1251,7 +1252,7 @@ also accepts later assignments, while Android does not expose a setter.
 | Sheet and touch | `sheet`: `null`; `frame`: `0`; no animations; `tileRepeat`: `false`; `draggable`, `pinchable`, `rotatable`: `false`; `touchEnabled`: `true` |
 | Motion | `velocityX`, `velocityY`, `gravity`, `gravityX`, `linearDamping`, `angularVelocity`, `thrust`, `wrapX`, `wrapShift`: `0`; `maxSpeed`: `500`; `wrapAround`, `wrapWorldX`: `false` |
 | Solids and collision | no groups; wall/ground flags: `false`; `wallSlideSpeed`: `0`; `restitution`: `0`; `impactThreshold`: `40`; `oneWay`: `false`; `carryRiders`: `true`; `solidMode`: `'block'`; hitbox scales: `1`; `hitboxShape`: `'rect'`; `swept`, `debug`: `false` |
-| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0` |
+| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0` |
 | Idle and color | `idleAnimation`: `false`; `idleRotation`: `3`; `idleMovement`: `4`; `idleSpeed`: `1`; no tint or glow color; `glowBlur`: `0`; `glowOpacity`: `1`; `blend`: `'normal'` |
 
 #### Transform
@@ -1356,6 +1357,32 @@ device test as well.
 | `skidMarks` | Rear tires leave fading marks while drifting |
 | `skidThreshold` | Lateral px/s that counts as drifting; 0 = auto (20% of `maxSpeed`) |
 | `drifting` | true while lateral speed exceeds the threshold (read-only) |
+| `gearSpeeds` | Forward speed at redline for each simulated gear in px/s. An empty array disables the gauges |
+| `gear` | Simulated automatic gear (read-only). Reverse is -1, neutral is 0 and forward gears start at 1 |
+| `engineRpm` | Simulated engine speed in revolutions per minute (read-only). Both gauges read 0 with `carMode` off or no gears configured |
+
+For a tachometer or engine sound, supply a strictly increasing array of
+positive, finite numbers. Assign a new array to change it. The sprite
+copies the values and ignores invalid assignments.
+
+```js
+var car = Game.createSprite({
+    sheet: carSheet, carMode: true, maxSpeed: 500,
+    gearSpeeds: [160, 250, 340, 420, 575]
+});
+gameView.add(car);
+gameView.every(100, function () {
+    gauge.text = 'Gear ' + car.gear + ' - ' + car.engineRpm + ' RPM';
+});
+```
+
+The gauges use forward speed, excluding sideways drift. Below 1 px/s
+in either direction the engine idles in neutral at 900 RPM. RPM rises
+linearly to 7500 at the current gear's reference speed. The car shifts
+up at that speed and shifts back down below 80% of the lower gear's
+reference. Reverse uses 40% of the last reference. Changing `maxSpeed`
+for a boost or rough ground leaves the references intact. These readings
+never change the car's acceleration, steering or speed limits.
 
 #### Newtonian flight
 
