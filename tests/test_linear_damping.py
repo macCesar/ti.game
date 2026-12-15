@@ -32,7 +32,7 @@ public class DampingCheck {
  static class Sprite {
  float x,y,velocityX,velocityY,rotation,angularVelocity,thrust,gravity,gravityX,linearDamping,maxFallSpeed;
  float maxSpeed=500,throttle,enginePower=600,steering,turnRate=200,grip=4,drag=.6f,skidThreshold;
- float[] gearSpeeds; int gear, engineRpm;
+ float[] wheelContacts; float contactYaw; float[] gearSpeeds; int gear, engineRpm;
  float wheelbase, maxSteeringAngle=30, maxLateralAcceleration;
  float frameAccelX,frameAccelY,frameDeltaX,frameDeltaY,wrapShift,wrapX,flashRemaining;
  boolean screenFixed,carMode,skidMarks,drifting,wrapWorldX; int wallSide; float driveX,driveY,driveTolerance;
@@ -110,6 +110,8 @@ OBJC = r"""
 FLOATS
 BOOLS
 @property NSInteger wallSide;
+@property float contactYaw;
+@property (copy) NSArray<NSNumber *> *wheelContacts;
 @property (copy) NSArray<NSNumber *> *gearSpeeds;
 @property NSInteger gear;
 @property int engineRpm;

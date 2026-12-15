@@ -358,6 +358,8 @@ public class Sprite
 	// facing up. Lateral grip lower than infinite = the car drifts when
 	// cornering fast.
 	public volatile boolean carMode = false;
+	public volatile float[] wheelContacts;
+	private float contactYaw;
 	public volatile float throttle = 0f;      // -1 (brake/reverse) .. 1 (gas)
 	public volatile float steering = 0f;      // -1 (left) .. 1 (right)
 	public volatile float enginePower = 600f; // forward acceleration, px/s^2
@@ -805,9 +807,37 @@ public class Sprite
 		}
 
 		float motor = throttle * enginePower;
+		float resistance = drag, lateral = grip;
+		float[] wheels = wheelContacts;
+		if (wheels != null && base > 0.0f) {
+			// FL, FR, RL, RR. Sum equal quarter loads and moments about the center.
+			float drive = 0, rolling = 0, adhesion = 0, torque = 0;
+			int pedal = motor * vForward < 0 ? 1 : 0;
+			for (int k = 0; k < 16; k += 4) {
+				float power = motor * wheels[k + pedal];
+				float friction = wheels[k + 2];
+				float loss = wheels[k + 3];
+				float side = (k & 4) == 0 ? -1.0f : 1.0f;
+				float axle = k < 8 ? 1.0f : -1.0f;
+				drive += power;
+				rolling += loss;
+				adhesion += friction;
+				torque -= side * 0.35f * (power - loss * vForward)
+					+ axle * 0.5f * friction * grip * vLateral;
+			}
+			motor = drive * 0.25f;
+			resistance = rolling * 0.25f;
+			lateral *= adhesion * 0.25f;
+			limit *= Math.max(0.05f, adhesion * 0.25f);
+			contactYaw = Math.max(-5.0f, Math.min(5.0f,
+				(contactYaw + torque * dt / base) / (1.0f + (1.1f + lateral) * dt)));
+			if (Math.abs(vForward) + Math.abs(vLateral) < 0.1f) contactYaw = 0;
+		} else {
+			contactYaw = 0;
+		}
 		vForward += motor * dt;
-		vForward -= vForward * Math.min(1f, drag * dt);
-		vLateral -= vLateral * Math.min(1f, grip * dt);
+		vForward -= vForward * Math.min(1f, resistance * dt);
+		vLateral -= vLateral * Math.min(1f, lateral * dt);
 
 		// With slip, cap the entire velocity once, preserving its direction.
 		if (vForward > topSpeed && limit == 0f) {
@@ -857,6 +887,16 @@ public class Sprite
 			} else {
 				rotation += (float) Math.toDegrees(vForward * dt * Math.tan(angle) / base);
 			}
+		}
+
+		if (contactYaw != 0) {
+			float twist = contactYaw * dt;
+			rotation += twist * 57.29578f;
+			// Body rotation must not instantly rotate the momentum.
+			float c = (float) Math.cos(twist), s = (float) Math.sin(twist);
+			float forward = vForward;
+			vForward = forward * c + vLateral * s;
+			vLateral = vLateral * c - forward * s;
 		}
 
 		float[] speeds = gearSpeeds;

@@ -268,6 +268,7 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 		if (options.containsKey("carMode")) {
 			sprite.carMode = TiConvert.toBoolean(options.get("carMode"), false);
 		}
+		if (options.containsKey("wheelContacts")) setWheelContacts(options.get("wheelContacts"));
 		if (options.containsKey("gearSpeeds")) {
 			setGearSpeeds(options.get("gearSpeeds"));
 		}
@@ -1032,6 +1033,31 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 			sprite.gear = 0;
 			sprite.engineRpm = sprite.gearSpeeds == null ? 0 : 900;
 		}
+	}
+
+	@Kroll.setProperty
+	public void setWheelContacts(Object value)
+	{
+		if (!(value instanceof Object[])) return;
+		Object[] input = (Object[]) value;
+		if (input.length != 16 && input.length != 0) return;
+		float[] contacts = new float[input.length];
+		for (int n = 0; n < input.length; n++) {
+			if (!(input[n] instanceof Number)) return;
+			float f = ((Number) input[n]).floatValue();
+			if (!Float.isFinite(f) || f < 0 || f > 10) return;
+			contacts[n] = f;
+		}
+		sprite.wheelContacts = contacts.length == 0 ? null : contacts;
+	}
+
+	@Kroll.getProperty
+	public Object[] getWheelContacts()
+	{
+		float[] values = sprite.wheelContacts;
+		Object[] result = new Object[values == null ? 0 : values.length];
+		for (int n = 0; n < result.length; n++) result[n] = values[n];
+		return result;
 	}
 
 	@Kroll.setProperty

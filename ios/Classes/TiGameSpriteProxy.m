@@ -596,6 +596,24 @@ static NSSet<NSString *> *toGroupSet(id value)
 	return @(self.sprite.carMode);
 }
 
+- (void)setWheelContacts:(id)value
+{
+	if (![value isKindOfClass:[NSArray class]]) return;
+	NSArray *values = value;
+	if (values.count != 16 && values.count != 0) return;
+	for (id item in values) {
+		if (![item isKindOfClass:[NSNumber class]] || CFGetTypeID((__bridge CFTypeRef)item) == CFBooleanGetTypeID()) return;
+		float f = [item floatValue];
+		if (!isfinite(f) || f < 0 || f > 10) return;
+	}
+	self.sprite.wheelContacts = values.count ? values : nil;
+}
+
+- (NSArray *)wheelContacts
+{
+	return self.sprite.wheelContacts ?: @[];
+}
+
 - (void)setGearSpeeds:(id)value
 {
 	if (![value isKindOfClass:[NSArray class]]) {

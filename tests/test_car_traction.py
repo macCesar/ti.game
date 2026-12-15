@@ -6,6 +6,19 @@ from test_linear_damping import JAVA, OBJC, method, run
 # product gives the sideways change per step, including traction recovery.
 cases = r"""
  for (int fps = 30; fps <= 120; fps *= 2) {
+  for (int pedal = -1; pedal <= 1; pedal += 2) {
+   double previous = 0;
+   for (int side = -1; side <= 1; side++) {
+    NEW_CAR
+    s.velocityY = -150;
+    s.throttle = pedal;
+    s.wheelContacts = side < 0 ? LEFT_CONTACT : (side > 0 ? RIGHT_CONTACT : EVEN_CONTACT);
+    for (int i = 0; i < fps / 6; i++) { STEP }
+    if (side == 0) check(ABS(s.rotation) < .001, "uniform contacts");
+    else if (side < 0) previous = s.rotation;
+    else check(ABS(previous) > .01 && ABS(previous + s.rotation) < .001, "mirrored yaw");
+   }
+  }
   for (int side = -1; side <= 1; side += 2) {
    for (int speed = 248; speed <= 360; speed += 112) {
     NEW_CAR
@@ -134,6 +147,11 @@ def fixture(template, apple):
     body = cases.replace('NEW_CAR', create).replace('STEP', step)
     for key, name in zip(('ABS', 'HYPOT', 'SIN', 'COS', 'PI'), names):
         body = body.replace(key, name)
+    road = [1,1,1,0.52]
+    dirt = [0.6,0.5,0.65,1.0]
+    for key, values in [('LEFT', dirt+road), ('RIGHT', road+dirt), ('EVEN', road+road)]:
+        parts = ','.join(('@' if apple else '') + str(x) + ('f' if not apple else '') for x in values*2)
+        body = body.replace(key+'_CONTACT', '@['+parts+']' if apple else 'new float[]{'+parts+'}')
     methods = '\n'.join(method(proxy, sig) for sig in signatures)
     return template.replace('PROPERTIES', methods).replace('CASES', body)
 

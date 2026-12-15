@@ -531,6 +531,14 @@ Notes:
   visualizes the raw and simplified routes and runs a re-pathing
   chaser). A discrete query like `raycast`; see the GameView method
   table for the options.
+- **Wheel contacts** (optional, positive wheelbase). Set `wheelContacts` to
+  16 numbers in front-left, front-right, rear-left, rear-right order.
+  Each group is drive multiplier, brake multiplier, lateral grip multiplier
+  and rolling drag (1/s, replaces drag). Values must be finite in [0,10].
+  For example, `car.wheelContacts = [1,1,1,0.52, 0.6,0.5,0.65,1,
+  1,1,1,0.52, 0.6,0.5,0.65,1]` places the right wheels on loose soil.
+  Update only on surface changes. Unequal forces induce damped yaw.
+  Assign `[]` to restore the original car model.
 - **Drift** in `carMode`: with `wheelbase` and `maxLateralAcceleration`
   enabled, hard cornering at speed leaves sideways momentum. Lower
   `grip` lets that motion or a sideways collision last longer.

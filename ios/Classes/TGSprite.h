@@ -339,6 +339,8 @@ typedef NS_ENUM(int, TGSolidMode) {
 
 // Top-down car physics (carMode = YES)
 @property (atomic, assign) BOOL carMode;
+@property (atomic, copy) NSArray<NSNumber *> *wheelContacts;
+@property (nonatomic, assign) float contactYaw;
 @property (atomic, assign) float throttle;    // -1 (brake/reverse) .. 1 (gas)
 @property (atomic, assign) float steering;    // -1 (left) .. 1 (right)
 @property (atomic, assign) float enginePower; // forward acceleration, px/s^2

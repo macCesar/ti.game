@@ -504,9 +504,37 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	}
 
 	float motor = self.throttle * self.enginePower;
+	float resistance = self.drag, lateral = self.grip;
+	NSArray<NSNumber *> *wheels = self.wheelContacts;
+	if (wheels != nil && base > 0.0f) {
+		// FL, FR, RL, RR. Sum equal quarter loads and moments about the center.
+		float drive = 0, rolling = 0, adhesion = 0, torque = 0;
+		int pedal = motor * vForward < 0 ? 1 : 0;
+		for (int k = 0; k < 16; k += 4) {
+			float power = motor * wheels[k + pedal].floatValue;
+			float friction = wheels[k + 2].floatValue;
+			float loss = wheels[k + 3].floatValue;
+			float side = (k & 4) == 0 ? -1.0f : 1.0f;
+			float axle = k < 8 ? 1.0f : -1.0f;
+			drive += power;
+			rolling += loss;
+			adhesion += friction;
+			torque -= side * 0.35f * (power - loss * vForward)
+				+ axle * 0.5f * friction * self.grip * vLateral;
+		}
+		motor = drive * 0.25f;
+		resistance = rolling * 0.25f;
+		lateral *= adhesion * 0.25f;
+		limit *= MAX(0.05f, adhesion * 0.25f);
+		self.contactYaw = MAX(-5.0f, MIN(5.0f,
+			(self.contactYaw + torque * dt / base) / (1.0f + (1.1f + lateral) * dt)));
+		if (fabsf(vForward) + fabsf(vLateral) < 0.1f) self.contactYaw = 0;
+	} else {
+		self.contactYaw = 0;
+	}
 	vForward += motor * dt;
-	vForward -= vForward * MIN(1.0f, self.drag * dt);
-	vLateral -= vLateral * MIN(1.0f, self.grip * dt);
+	vForward -= vForward * MIN(1.0f, resistance * dt);
+	vLateral -= vLateral * MIN(1.0f, lateral * dt);
 
 	// With slip, cap the entire velocity once, preserving its direction.
 	if (vForward > maxSpeed && limit == 0.0f) {
@@ -556,6 +584,16 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 		} else {
 			self.rotation += (float)(vForward * dt * tan(angle) / base * 180.0 / M_PI);
 		}
+	}
+
+	if (self.contactYaw != 0) {
+		float twist = self.contactYaw * dt;
+		self.rotation += twist * 57.29578f;
+		// Body self.rotation must not instantly rotate the momentum.
+		float c = (float) cosf(twist), s = (float) sinf(twist);
+		float forward = vForward;
+		vForward = forward * c + vLateral * s;
+		vLateral = vLateral * c - forward * s;
 	}
 
 	NSArray<NSNumber *> *speeds = self.gearSpeeds;
