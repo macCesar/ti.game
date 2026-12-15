@@ -492,9 +492,12 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	float velocityY = self.velocityY;
 	float vForward = velocityX * fwdX + velocityY * fwdY;
 	float vLateral = velocityX * rightX + velocityY * rightY;
+	float oldForward = vForward;
+	float oldLateral = vLateral;
 
 	float maxSpeed = self.maxSpeed;
 	float base = self.wheelbase;
+	float limit = base > 0.0f ? self.maxLateralAcceleration : 0.0f;
 	if (base == 0.0f) {
 		float steerFactor = MAX(-1.0f, MIN(1.0f, vForward / (maxSpeed * 0.25f)));
 		self.rotation += self.steering * self.turnRate * steerFactor * dt;
@@ -505,7 +508,8 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	vForward -= vForward * MIN(1.0f, self.drag * dt);
 	vLateral -= vLateral * MIN(1.0f, self.grip * dt);
 
-	if (vForward > maxSpeed) {
+	// With slip, cap the entire velocity once, preserving its direction.
+	if (vForward > maxSpeed && limit == 0.0f) {
 		vForward = maxSpeed;
 	} else if (vForward < -maxSpeed * 0.4f) {
 		vForward = -maxSpeed * 0.4f;
@@ -516,7 +520,42 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	if (base > 0.0f) {
 		float input = MAX(-1.0f, MIN(1.0f, self.steering));
 		double angle = input * self.maxSteeringAngle * M_PI / 180.0;
-		self.rotation += (float)(vForward * dt * tan(angle) / base * 180.0 / M_PI);
+		if (limit > 0.0f) {
+			double speed = hypot(vForward, vLateral);
+			if (speed > maxSpeed && maxSpeed >= 0.0f) {
+				vForward *= maxSpeed / speed;
+				vLateral *= maxSpeed / speed;
+				speed = maxSpeed;
+			}
+			double yaw = vForward * tan(angle) / base;
+			double load = fabs(yaw) * speed / limit;
+			if (load > 0.8 || oldLateral != 0.0f) {
+				// Round the corner of min(load, 1) between 80% and 120%.
+				double margin = fmax(0.0, 1.2 - load);
+				double traction = load <= 0.8 ? 1.0 : (1.0 - margin * margin / 0.8) / load;
+				yaw *= traction;
+
+				// The tires transmit only part of the body's turn to the
+				// velocity. Grip recovery shares the same acceleration budget.
+				double recovery = oldLateral != 0.0f && oldForward * vForward > 0.0f
+					? atan2(oldForward * vLateral - oldLateral * vForward,
+							oldForward * vForward + oldLateral * vLateral) : 0.0;
+				double bound = speed > 0.0 ? limit * dt / speed : 0.0;
+				double turn = yaw * dt;
+				// The unmet fraction adds slip, but at least half the turn
+				// reaches the velocity so countersteering remains effective.
+				double transmitted = turn / (1.0 + (1.0 - traction));
+				double motion = fmax(-bound, fmin(bound, recovery + transmitted));
+				double slip = turn + recovery - motion;
+				double c = cos(slip), s = sin(slip);
+				float forward = vForward;
+				vForward = (float)(forward * c + vLateral * s);
+				vLateral = (float)(vLateral * c - forward * s);
+			}
+			self.rotation += (float)(yaw * dt * 180.0 / M_PI);
+		} else {
+			self.rotation += (float)(vForward * dt * tan(angle) / base * 180.0 / M_PI);
+		}
 	}
 
 	NSArray<NSNumber *> *speeds = self.gearSpeeds;

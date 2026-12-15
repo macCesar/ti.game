@@ -286,6 +286,9 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 		if (options.containsKey("maxSteeringAngle")) {
 			setMaxSteeringAngle(options.get("maxSteeringAngle"));
 		}
+		if (options.containsKey("maxLateralAcceleration")) {
+			setMaxLateralAcceleration(options.get("maxLateralAcceleration"));
+		}
 		if (options.containsKey("grip")) {
 			sprite.grip = TiConvert.toFloat(options.get("grip"), sprite.grip);
 		}
@@ -1169,6 +1172,23 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 			float angle = ((Number) value).floatValue();
 			if (angle >= 0f && angle < 90f) {
 				sprite.maxSteeringAngle = angle;
+			}
+		}
+	}
+
+	@Kroll.getProperty
+	public float getMaxLateralAcceleration()
+	{
+		return sprite.maxLateralAcceleration;
+	}
+
+	@Kroll.setProperty
+	public void setMaxLateralAcceleration(Object value)
+	{
+		if (value instanceof Number) {
+			float limit = ((Number) value).floatValue();
+			if (Float.isFinite(limit) && limit >= 0f) {
+				sprite.maxLateralAcceleration = limit;
 			}
 		}
 	}

@@ -713,6 +713,21 @@ static NSSet<NSString *> *toGroupSet(id value)
 	return @(self.sprite.maxSteeringAngle);
 }
 
+- (void)setMaxLateralAcceleration:(id)value
+{
+	if ([value isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID()) {
+		float limit = [value floatValue];
+		if (isfinite(limit) && limit >= 0.0f) {
+			self.sprite.maxLateralAcceleration = limit;
+		}
+	}
+}
+
+- (NSNumber *)maxLateralAcceleration
+{
+	return @(self.sprite.maxLateralAcceleration);
+}
+
 - (void)setGrip:(id)value
 {
 	self.sprite.grip = [TiUtils floatValue:value def:4];

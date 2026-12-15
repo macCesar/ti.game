@@ -33,7 +33,7 @@ public class DampingCheck {
  float x,y,velocityX,velocityY,rotation,angularVelocity,thrust,gravity,gravityX,linearDamping,maxFallSpeed;
  float maxSpeed=500,throttle,enginePower=600,steering,turnRate=200,grip=4,drag=.6f,skidThreshold;
  float[] gearSpeeds; int gear, engineRpm;
- float wheelbase, maxSteeringAngle=30;
+ float wheelbase, maxSteeringAngle=30, maxLateralAcceleration;
  float frameAccelX,frameAccelY,frameDeltaX,frameDeltaY,wrapShift,wrapX,flashRemaining;
  boolean screenFixed,carMode,skidMarks,drifting,wrapWorldX; int wallSide; float driveX,driveY,driveTolerance;
  Scene scene; Path path; SpriteEventListener eventListener; float[] pathOut=new float[3];
@@ -113,7 +113,7 @@ BOOLS
 @property (copy) NSArray<NSNumber *> *gearSpeeds;
 @property NSInteger gear;
 @property int engineRpm;
-@property float wheelbase, maxSteeringAngle;
+@property float wheelbase, maxSteeringAngle, maxLateralAcceleration;
 @property TGScene *scene;
 @property TGPath *path;
 @property id<TGSpriteEventListener> eventListener;

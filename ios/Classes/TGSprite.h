@@ -346,6 +346,7 @@ typedef NS_ENUM(int, TGSolidMode) {
 @property (atomic, assign) float turnRate;    // deg/s at full steering and speed
 @property (atomic, assign) float wheelbase;   // axle spacing in px, 0 keeps turnRate steering
 @property (atomic, assign) float maxSteeringAngle; // front wheel angle in degrees at full lock
+@property (atomic, assign) float maxLateralAcceleration; // px/s^2, 0 disables the wheelbase cornering limit
 @property (atomic, assign) float grip;        // lateral friction, 1/s — lower = more drift
 @property (atomic, assign) float drag;        // longitudinal friction, 1/s
 // Optional instrumentation only. Replace the whole array, never mutate it.
