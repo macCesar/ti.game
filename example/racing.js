@@ -149,6 +149,7 @@ module.exports = function () {
 			}),
 			wheelbase: CAR_SIZE * 0.6,
 			maxSteeringAngle: 23,    // degrees at full lock; omit wheelbase to use turnRate
+			maxLateralAcceleration: MAX_SPEED * 2.5, // at top speed, turn radius >= MAX_SPEED / 2.5
 			grip: 3.2,               // low lateral grip = drifts in fast corners
 			drag: 0.8,
 			skidMarks: true,         // rear tires leave fading marks while drifting

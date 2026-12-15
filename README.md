@@ -481,7 +481,7 @@ reports them.
 | Plain velocity | `velocityX/Y` (px/s), `gravity` (px/s²) | Flappy, projectiles, falling |
 | Platformer | velocity + `solidWith`, `onGround`, `land` event, `onWallLeft`/`onWallRight`, `wallhit` event | Mario-style run & jump, wall jumps |
 | Bouncing body | `restitution` (0..1) on top of `solidWith` | Balls, pinball-ish |
-| Car (`carMode`) | `throttle`, `steering` (-1..1); `enginePower`, `maxSpeed`, `turnRate`, `wheelbase`, `maxSteeringAngle`, `grip`, `drag` | Top-down racer with drift |
+| Car (`carMode`) | `throttle`, `steering` (-1..1); `enginePower`, `maxSpeed`, `turnRate`, `wheelbase`, `maxSteeringAngle`, `maxLateralAcceleration`, `grip`, `drag` | Top-down racer with drift |
 | Newtonian flight | `thrust` (px/s² along heading), `angularVelocity` (deg/s), `maxSpeed` | Asteroids |
 
 Notes:
@@ -531,8 +531,9 @@ Notes:
   visualizes the raw and simplified routes and runs a re-pathing
   chaser). A discrete query like `raycast`; see the GameView method
   table for the options.
-- **Drift is emergent** in `carMode`: lateral grip is finite, so hard
-  cornering at speed keeps sideways momentum. Lower `grip` = more drift.
+- **Drift** in `carMode`: with `wheelbase` and `maxLateralAcceleration`
+  enabled, hard cornering at speed leaves sideways momentum. Lower
+  `grip` lets that motion or a sideways collision last longer.
   `skidMarks: true` leaves fading rubber trails while drifting
   (`skidThreshold` tunes what counts, read-only `drifting` reports it —
   handy for sound effects). Set `gearSpeeds` for a simulated gear
@@ -1252,7 +1253,7 @@ also accepts later assignments, while Android does not expose a setter.
 | Sheet and touch | `sheet`: `null`; `frame`: `0`; no animations; `tileRepeat`: `false`; `draggable`, `pinchable`, `rotatable`: `false`; `touchEnabled`: `true` |
 | Motion | `velocityX`, `velocityY`, `gravity`, `gravityX`, `linearDamping`, `angularVelocity`, `thrust`, `wrapX`, `wrapShift`: `0`; `maxSpeed`: `500`; `wrapAround`, `wrapWorldX`: `false` |
 | Solids and collision | no groups; wall/ground flags: `false`; `wallSlideSpeed`: `0`; `restitution`: `0`; `impactThreshold`: `40`; `oneWay`: `false`; `carryRiders`: `true`; `solidMode`: `'block'`; hitbox scales: `1`; `hitboxShape`: `'rect'`; `swept`, `debug`: `false` |
-| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `wheelbase`: `0`; `maxSteeringAngle`: `30`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0` |
+| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `wheelbase`: `0`; `maxSteeringAngle`: `30`; `maxLateralAcceleration`: `0`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0` |
 | Idle and color | `idleAnimation`: `false`; `idleRotation`: `3`; `idleMovement`: `4`; `idleSpeed`: `1`; no tint or glow color; `glowBlur`: `0`; `glowOpacity`: `1`; `blend`: `'normal'` |
 
 #### Transform
@@ -1354,6 +1355,7 @@ device test as well.
 | `turnRate` | deg/s at full steering and speed (default 200), used when `wheelbase` is zero |
 | `wheelbase` | Distance between axles in world pixels. Positive values enable bicycle steering. Zero (default) restores `turnRate` |
 | `maxSteeringAngle` | Front wheel angle in degrees at full lock, from 0 up to but excluding 90 (default 30) |
+| `maxLateralAcceleration` | Cornering acceleration limit in world px/s² with positive `wheelbase`. Zero (default) disables it. Accepts finite nonnegative numbers at creation or later |
 | `grip` | Lateral friction, 1/s (default 4) — lower = more drift |
 | `drag` | Longitudinal friction, 1/s (default 0.6) |
 | `skidMarks` | Rear tires leave fading marks while drifting |
@@ -1370,6 +1372,20 @@ For example, `wheelbase: 32, maxSteeringAngle: 23` gives a radius of
 about 75 px at full lock and 157 px at half lock. Higher speed covers
 the same arc sooner. Reversing flips the turn and a stationary car
 doesn't rotate. Both properties are live and ignore invalid values.
+
+For wider turns at speed, set `maxLateralAcceleration` to the square of
+your target speed divided by the minimum turn radius at that speed.
+For example, at 248 px/s a limit of 410 px/s² gives a steady radius of
+about 150 px at full lock with the geometry above. At 94 px/s the same
+car still follows the 75 px circle. The requested wheel angle stays the same.
+
+This is an arcade approximation. Steering follows the bicycle model until
+demand reaches 80% of the limit. It blends smoothly to full saturation
+at 120% of the limit. Excess demand lets the body turn ahead of the velocity.
+`grip` damps this sideways motion. Centering stops the body's steering
+immediately while existing slip settles. The limit applies to steering,
+not external impulses. With this option the speed cap includes sideways
+motion. Omitting the limit preserves both previous steering modes.
 
 For a tachometer or engine sound, supply a strictly increasing array of
 positive, finite numbers. Assign a new array to change it. The sprite
