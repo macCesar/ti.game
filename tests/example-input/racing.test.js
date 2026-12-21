@@ -306,6 +306,11 @@ test('full track and zoom preserve an active run and fit all three maps after re
 	tick(850, 500);
 	const driving = () => [car.x, car.y, car.velocityX, car.steering, car.throttle, car.maxSpeed];
 	const before = driving();
+	const scale = view.cameraScale;
+	get('ra_close_view').emit('click');
+	assert.ok(view.cameraScale > scale);
+	assert.equal(view.followTarget, car);
+	assert.deepEqual(driving(), before);
 	get('ra_full_track').emit('click');
 	assert.equal(view.followTarget, null);
 	const stationary = [view.cameraX, view.cameraY];
@@ -316,6 +321,7 @@ test('full track and zoom preserve an active run and fit all three maps after re
 	assert.ok(get('ra_lap 1 1 5'));
 	assert.equal(view.followTarget, car);
 	assert.equal(view.cameraX + view.rect.width, car.x);
+	get('ra_close_view').emit('click');
 	get('ra_full_track').emit('click');
 	for (const [tab, image] of [['one', 'track'], ['two', 'racing-circuit'], ['three', 'racing-sweeping']]) {
 		get('ra_track_' + tab).emit('click');
@@ -514,7 +520,7 @@ test('speed limit cycles while racing and survives resets, camera and track chan
 		car.maxSteeringAngle, car.maxLateralAcceleration, car.grip, car.enginePower, car.skidThreshold];
 	const before = driving();
 	const selector = get('ra_speed_limit 100');
-	for (const percent of [87, 80, 75, 64, 100, 87]) {
+	for (const percent of [95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 100, 95]) {
 		selector.emit('click');
 		tick();
 		assert.equal(selector.text, 'ra_speed_limit ' + percent);
@@ -522,13 +528,13 @@ test('speed limit cycles while racing and survives resets, camera and track chan
 		assert.deepEqual(driving(), before);
 		assert.ok(get('ra_lap 1 1 5'));
 	}
-	for (const action of ['ra_full_track', 'ra_reset', 'ra_track_two', 'ra_track_three', 'ra_zoom_in']) {
+	for (const action of ['ra_close_view', 'ra_full_track', 'ra_reset', 'ra_track_two', 'ra_track_three', 'ra_zoom_in']) {
 		get(action).emit('click');
-		assert.equal(car.maxSpeed, full * 0.87);
+		assert.equal(car.maxSpeed, full * 0.95);
 	}
 	resize(740, 320);
-	assert.equal(car.maxSpeed, full * 0.87);
-	assert.equal(selector.text, 'ra_speed_limit 87');
+	assert.equal(car.maxSpeed, full * 0.95);
+	assert.equal(selector.text, 'ra_speed_limit 95');
 });
 
 test('speed limit respects lower surface speeds and returns after turbo', () => {
@@ -537,21 +543,21 @@ test('speed limit respects lower surface speeds and returns after turbo', () => 
 	const selector = get('ra_speed_limit 100');
 	selector.emit('click');
 	get('ra_turbo').emit('click');
-	assert.equal(car.maxSpeed, full * 0.87 * 1.45);
+	assert.equal(car.maxSpeed, full * 0.95 * 1.45);
 	selector.emit('click');
-	assert.equal(car.maxSpeed, full * 0.8 * 1.45);
+	assert.equal(car.maxSpeed, full * 0.9 * 1.45);
 	for (let i = 0; i < 30; i++) tick();
-	assert.equal(car.maxSpeed, full * 0.8);
+	assert.equal(car.maxSpeed, full * 0.9);
 	tick(500, 110);
 	assert.equal(car.maxSpeed, full * 0.73);
 	selector.emit('click');
 	assert.equal(car.maxSpeed, full * 0.73);
-	selector.emit('click');
-	assert.equal(car.maxSpeed, full * 0.64);
+	for (let i = 0; i < 3; i++) selector.emit('click');
+	assert.equal(car.maxSpeed, full * 0.70);
 	tick(512, 512);
 	assert.ok(Math.abs(car.maxSpeed - full * 0.52) < 1e-6);
 	tick(500, 800);
-	assert.equal(car.maxSpeed, full * 0.64);
+	assert.equal(car.maxSpeed, full * 0.70);
 });
 
 test('turbo expires or ends on gravel, grass blends, reset and close clean up', () => {
@@ -578,19 +584,20 @@ test('turbo expires or ends on gravel, grass blends, reset and close clean up', 
 	assert.ok(car.maxSpeed < maxSpeed && car.maxSpeed > maxSpeed * 0.52);
 	assert.equal(car.enginePower, enginePower);
 	assert.ok(car.maxLateralAcceleration < maxLateralAcceleration);
-	assert.ok(car.grip < grip && car.drag > drag);
+	const mean = k => [0, 4, 8, 12].reduce((sum, offset) => sum + car.wheelContacts[offset + k], 0) / 4;
+	assert.ok(car.grip * mean(2) < grip && mean(3) > drag);
 	assert.ok(smoke.every(e => e.rate === 0));
 	tick(500, 355);
 	const halfway = car.maxLateralAcceleration;
 	tick(500, 385);
 	assert.ok(car.maxSpeed > maxSpeed * 0.7 && car.maxSpeed < maxSpeed * 0.8);
-	assert.ok(car.drag > drag && car.drag < 1.5);
-	const grassGrip = car.grip;
+	assert.ok(mean(3) > drag && mean(3) < 1.5);
+	const grassGrip = mean(2);
 	tick(500, 500);
 	assert.equal(car.skidMarks, false);
 	assert.ok(car.maxLateralAcceleration < halfway && halfway < maxLateralAcceleration);
-	assert.equal(car.grip, grassGrip);
-	assert.equal(car.drag, 1.5);
+	assert.ok(mean(2) <= grassGrip);
+	assert.equal(mean(3), 1.5);
 	assert.ok(Math.abs(car.maxSpeed / maxSpeed - 0.52) < 1e-6);
 	tick(500, 800);
 	assert.equal(car.skidMarks, true);
@@ -710,4 +717,51 @@ test('bundled WAVs follow RPM, slip and terrain without stacking loops', () => {
 	assert.deepEqual(active(), ['rev']);
 	win.emit('close');
 	assert.deepEqual(active(), []);
+});
+
+test('a center grip slides horizontally and hands off to a circular turn on either platform', () => {
+	for (const platform of ['iphone', 'android']) {
+		const { car, get } = demo('/racing-advanced', platform);
+		get('ra_wheel').emit('click');
+		const wheel = get('ra_wheel'), r = wheel.width / 2;
+		const profile = get('ra_steer 120');
+		wheel.emit('touchstart', { x: r, y: r });
+		wheel.emit('touchmove', { x: r * 1.5, y: r });
+		assert.ok(Math.abs(car.steering - 0.5) < 1e-8);
+		wheel.emit('touchmove', { x: r * 1.5, y: r * 0.5 });
+		wheel.emit('touchmove', { x: r, y: 0 });
+		assert.ok(Math.abs(car.steering - 0.125) < 1e-8);
+		wheel.emit('touchend');
+		for (const name of ['ra_steer 180', 'ra_steer 240', 'ra_steer 270', 'ra_soft', 'ra_medium', 'ra_direct', 'ra_short', 'ra_steer 120']) {
+			profile.emit('click');
+			assert.equal(profile.text, name);
+			wheel.emit('touchstart', { x: r, y: r });
+			wheel.emit('touchmove', { x: r / 2, y: r });
+			if (!name.startsWith('ra_steer')) assert.ok(car.steering > -0.5 && car.steering < 0);
+			wheel.emit('touchmove', { x: 0, y: r });
+			assert.equal(car.steering, -1);
+			wheel.emit('touchcancel');
+			assert.equal(car.steering, 0);
+		}
+	}
+});
+
+test('the contact patch follows the car axes and suspension loss only reduces lateral traction', () => {
+	const { car, tick, get } = demo();
+	tick(500, 150);
+	const loose = () => [0, 4, 8, 12].map(k => car.wheelContacts[k] < 1);
+	assert.deepEqual(loose(), [true, false, true, false]);
+	const previous = car.wheelContacts;
+	tick();
+	assert.equal(car.wheelContacts, previous);
+	car.rotation = 0;
+	tick();
+	assert.deepEqual(loose(), [true, true, false, false]);
+	const healthy = car.wheelContacts;
+	get('ra_suspension').emit('click');
+	healthy.forEach((value, i) => assert.equal(car.wheelContacts[i], i % 4 === 2 ? value * 0.64 : value));
+	tick(500, 800);
+	assert.equal(car.wheelContacts[2], 0.64);
+	get('ra_reset').emit('click');
+	assert.equal(car.wheelContacts[2], 1);
 });

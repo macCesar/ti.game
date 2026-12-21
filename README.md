@@ -133,6 +133,49 @@ that moves a sprite, look for the native feature that does it instead
 (an AI choosing where to go, autofire) are fine — see the volley and
 asteroids demos.
 
+### Try a motion recording
+
+Open **Motion replay**. Tap **Record track** and drag the ship for four
+seconds. Cross the middle of the view from left to right to see the latest
+crossing time. Follow the cyan ghost, then tap **Replay** to use the saved
+segment again. The example keeps it in memory until resize or close. Store
+the returned string and duration together to replay it in another session.
+
+```js
+// Add source and ghost to the view first. Only source accepts input.
+if (view.beginMotionTrack(source, 2048)) {
+    view.after(4000, function () {
+        const time = view.motionTrackTime();
+        const data = view.splitMotionTrack(time, true);
+        if (data && view.playMotionTrack(ghost, -1, data, Math.round(time))) {
+            view.after(Math.ceil(time), () => view.endMotionTrack());
+        } else {
+            view.endMotionTrack();
+        }
+    });
+}
+```
+
+For a one-off comparison, tap **Compare**. Drag the ship for the first
+pass and try to match it on the second. The demo reports the CSV row
+count. It does not write the trace to disk.
+
+```js
+if (view.startMotionCapture(source, 2048)) {
+    view.after(4000, function () {
+        if (!view.playMotionCapture(ghost, -1)) return view.endMotionCapture(false);
+        view.after(4000, function () {
+            const csv = view.endMotionCapture(true);
+            if (csv) Ti.API.info(csv.length);
+        });
+    });
+}
+```
+
+See `example/motion-replay.js` for cancellation on resize, restart and
+close. The two APIs share a scene clock and cannot record simultaneously.
+The method reference under **Building blocks** covers limits and return values.
+
 ### Coordinates
 
 Top-left origin, y-down, in surface **pixels** — touch coordinates map
@@ -284,6 +327,26 @@ camera framing and keep touch coordinates in the same space. Older builds
 inherited a 1× simulator limit from OpenGL ES and enlarged that image.
 Check the installed binary before comparing screenshots. Measure performance
 on physical hardware. Controlled performance comparisons remain pending.
+
+Open **Display scale** in the iOS Simulator. The top label shows the
+drawable size. Tap a brick and check that the crosshair lands on it.
+The texture repeats at its native resolution. Compare the same device
+profile across builds. No new scale setting is required. With the default
+camera, use surface pixels directly for the target sprite.
+
+```js
+view.addEventListener('resize', e => {
+    target.x = e.width / 2;
+    target.y = e.height / 2;
+});
+view.addEventListener('tap', e => {
+    target.x = Math.round(e.x);
+    target.y = Math.round(e.y);
+});
+```
+
+See `example/display-scale.js`. The same demo runs on Android for
+comparison. The drawable change applies only to the iOS Simulator.
 
 ## Building blocks
 
@@ -760,6 +823,30 @@ physical normal velocity, so they do not generate `solidimpact` by themselves.
   The GameView's `debug` also turns on the performance HUD — see
   [Debug HUD](#debug-hud).
 
+### Compare angled impacts
+
+Open **Angled impacts** and tap **Replay impact**. Both lanes start with
+the same velocity. The lower target has three times the mass. The native
+solver reuses the rotated contact normal and splits the impulse by inverse
+mass. The following pair uses a sprite sheet and a game view from your scene.
+
+```js
+function block(x, rotation, mass, velocityX) {
+    view.add(Game.createSprite({
+        sheet, x, y: 180, width: 80, height: 60, rotation, mass, velocityX,
+        hitboxShape: 'rotatedRect', solidMode: 'push', restitution: 0.8,
+        collisionGroup: 'blocks', solidWith: ['blocks']
+    }));
+}
+block(80, -14, 1, 240);
+block(310, 18, 3, 0);
+```
+
+Keep both group links. A one-way solid or a circle against a box still
+blocks normally. This changes linear velocity only. It adds no angular
+impulse or new sweep algorithm. See `example/push-boxes.js` and run
+`python3 tests/test_push_boxes.py` for the native cases.
+
 ### Play sounds
 
 ```javascript
@@ -1084,13 +1171,16 @@ bar Up arrow on Android and an overlay button on Apple.
 | `particles.js` | Continuous and burst emitters, a sprite target and HUD telemetry |
 | `rhythm.js` | Pooled notes, native velocity, view `press` controls and audio feedback |
 | `camera.js` | Two-axis follow with look-ahead, bounds, `zoomTo`, shake, camera effects, parallax and a `topRight` HUD |
+| `display-scale.js` | Read surface dimensions and tap to place a pixel-aligned target |
 | `rope.js` | A rope pinned to a sprite and a fixed-head rope with a tail weight |
 | `flip.js` | Draw-only flips driven by direction and inverted gravity |
 | `hitbox.js` | Global and per-sprite debug overlays with per-axis hitbox correction |
 | `blend.js` | Normal/add/multiply/screen blending and `flash()` |
+| `lighting.js` | Move a light across two ships, compare the mask under a bridge and switch lights off |
 | `text.js` | Screen-fixed HUD, world labels, text buttons, wrapping and attachment |
 | `swept.js` | Fast bullets with and without continuous collision |
 | `path.js` | Looped/smoothed paths, one-shot paths and animation chains |
+| `motion-replay.js` | Drag a ship, replay a saved segment or compare a live pass with its ghost |
 | `raycast.js` | Line of sight, ledge probes and tap-fired hitscan |
 | `queries.js` | `spritesInRect` under a draggable scanner, `spriteAt` picks and `spritesNear` blasts |
 | `zones.js` | `collision`/`collisionend`, a pressure plate and contact removal |
@@ -1099,6 +1189,7 @@ bar Up arrow on Android and an overlay button on Apple.
 | `timescale.js` | Slow/frozen scenes and game-time versus real-time timers |
 | `circles.js` | Rect/circle/rotated-rect contacts, `block` versus bilateral `push`, and `mass` |
 | `slopes.js` | Rotated-rect ramp normals and restitution supplied by a surface |
+| `push-boxes.js` | Compare angled impacts with equal and unequal masses |
 | `plinko.js` | Circular pegs, swept balls, trigger slots and `solidimpact` audio |
 | `pool.js` | Bilateral circle momentum, rails, pockets, damping and `solidimpact` |
 | `drum.js` | Circular containment, contact impulses and `solidimpact` |
@@ -1157,29 +1248,35 @@ Switch to **Wheel** or **Pedal** independently to compare inputs. Selecting a di
 starts a fresh run and keeps the controls you chose. All three tracks use the
 same car and default top speed of 819.2 world pixels per second at any zoom.
 
-Tap **Max 100%** to cycle through 87%, 80%, 75%, 64% and back to 100%.
+Tap **Max 100%** to lower the limit in five-point steps to 50%, then return to 100%.
 The percentage limits top speed independently of throttle. It takes effect
 during the run and stays selected across resets and track changes until
 you close the demo. Engine power, steering and grip stay the same. Lower
 surface limits still apply. Turbo temporarily raises the selected limit by 45%.
 Try **Max 75%** with the arrows on Track 2 to practice the hairpins.
 
-Tap **Full track** to see the entire circuit and **Zoom in** to follow
+Tap **Closer** for a tighter view, **Full track** to see the entire circuit
+and **Zoom in** to follow
 the car again. Switching views keeps your inputs, turbo and lap progress.
 The selected view stays active across resets and track changes.
 
-All three tracks start with the same close view and fixed orientation. Native
+All three tracks start with the same follow view and fixed orientation. Native
 `follow` margins let the car move near the center of the play area.
 The camera eases into turns and looks ahead in the direction of travel.
 Resetting or switching tracks frames the starting line immediately.
 
-Drag around the wheel to steer up to 120° per side. The front wheels turn
+Drag around the wheel to steer up to 120° per side by default. The front wheels turn
 linearly up to 18° per side. The arrows apply the full 18° immediately.
 The rim and angle readout turn cyan while the wheel has touch contact.
 Dragging along the rim turns the wheel one degree per degree of finger
 travel. Short arcs inside the hub turn it more gently. Swiping straight
 through the center holds the angle and resumes tracking on the far side.
 Lifting your finger or cancelling the touch centers the wheel.
+Start on the center badge to slide sideways. Half a wheel of travel reaches
+full lock. Move up or down toward the rim to continue with a circular grip.
+Tap the angle button beside **Arrows** to try 120°, 180°, 240° or 270° of
+linear travel, or **Soft**, **Medium**, **Direct** and **Short** for a
+neutral band with a progressive response. All reach the same front wheel angle.
 Slide the pedal up for gas or down to brake and
 reverse. Lift to release either control. **Arrows** and **Buttons** restore
 the digital controls. See `example/racing-controls.js`.
@@ -1214,7 +1311,36 @@ the finish line allow half a car width beyond the edge of the road.
   while the speed readout shows actual motion in world pixels per second.
 
 Try the gravel strip on the top straight of any track, then take the
-asphalt beside it. The demo changes grip,
+asphalt beside it. Try driving along the seam with two wheels on each side.
+The example samples the two axles in world space and sends a new contact
+array only when a value changes. The engine applies traction, braking,
+lateral grip and rolling drag at each wheel. Uneven forces turn the car.
+Tap the surface readout to simulate suspension damage (red) or repair it.
+Damage reduces lateral traction by 36% on all four tires. This is an example
+rule, not a spring simulation. Resetting or changing tracks repairs the car.
+
+```js
+// Racing Advanced, with the left tires on gravel and the right tires on asphalt.
+const car = Game.createSprite({
+    sheet: carSheet, width: 108, height: 108, carMode: true,
+    enginePower: 901.12, maxSpeed: 819.2, grip: 5, drag: 0.8,
+    wheelbase: 64.8, maxSteeringAngle: 18, maxLateralAcceleration: 1680,
+    gearSpeeds: [0.32, 0.50, 0.68, 0.84, 1.15].map(r => r * 819.2)
+});
+view.add(car);
+car.wheelContacts = [
+    0.82, 0.72, 0.6, 1.1,  1, 1, 1, 0.8, // front
+    0.82, 0.72, 0.6, 1.1,  1, 1, 1, 0.8  // rear
+];
+car.steering = 0.5;
+car.throttle = 1;
+// Read car.gear and car.engineRpm on a HUD timer. Use [] to clear wheelContacts.
+```
+
+See `terrain` in `example/racing-advanced.js` for the full calculation.
+It averages the four speed limits and accounts for the grip multiplier
+already applied by the engine when setting the cornering limit.
+The demo changes grip,
 drag, top speed and the lateral acceleration limit by surface. Grass slows
 the car progressively and reduces grip while preserving checkpoint progress.
 Over the first 90 px of grass, drag rises from 0.8 to 1.5 and the terrain
@@ -1609,14 +1735,34 @@ never change the car's acceleration, steering or speed limits.
 
 #### Experimental sprite lighting
 
+Open **Sprite lighting** and tap either ship. Compare the left ship
+(`litBase`) with the right one (`litBody`). The moving primary beam passes
+below the bridge. Tap the bridge to light it from above, then switch
+both lights off to see the original night tint. In `example/lighting.js`
+the lower beam runs on `followPath` while the upper beam uses a tween.
+To rebuild the soft alpha texture, run
+`rsvg-convert tools/spotlight.svg > example/assets/spotlight.png`.
+
 The lighting pass adds six optional values of `blend` for sprites on Android and iOS. The example lets you tap the meadow in Blend & flash to compare the original rows with moving lights.
 
 ```js
+// Add the background, lower light, bridge and upper light in layer order.
+const spot = Game.createSpriteSheet({
+    image: 'assets/spotlight.png', frameWidth: 256, frameHeight: 256
+});
+const beam = Game.createSprite({ sheet: spot, x: 120, y: 280, zIndex: 2 });
 ground.tintColor = '#131f42';
 ground.blend = 'lit';
 beam.blend = 'light';
 bridge.blend = 'litCover';
 bridge.tintColor = ground.tintColor;
+bridge.zIndex = 3;
+view.add(beam);
+const accent = Game.createSprite({
+    sheet: spot, x: 260, y: 300, zIndex: 4, blend: 'lightAccent'
+});
+view.add(accent);
+view.addEventListener('tap', e => accent.animate({ x: e.x, y: e.y, duration: 220 }));
 ```
 
 - A visible `light` contributes its texture alpha times its effective opacity to a shared screen-space mask. Overlapping beams combine by source-over alpha. A bright lens keeps its glow in the scene.

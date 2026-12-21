@@ -8,7 +8,7 @@
 //   For split traction in Racing, assign car.wheelContacts after creation:
 //   [1,1,1,0.52, 0.6,0.5,0.65,1, 1,1,1,0.52, 0.6,0.5,0.65,1] (right wheels on dirt).
 //   Racing: pixel top-down racer with wheelbase steering, a lateral acceleration limit, pixel snapping, drifting, gears, RPM, checkpoints and laps
-//   Racing Advanced: analog and digital controls, changing surfaces, tire smoke and turbo
+//   Racing Advanced: wheel profiles, per-tire surfaces, suspension damage, tire smoke and turbo
 //   Cards: select three cards from your hand and play them to the middle
 //   Asteroids: turn/thrust/shoot — Newtonian flight with screen wrapping
 //   Zelda: top-down tile level — solid house/water, depth-sorted trees
@@ -51,22 +51,26 @@ var demos = [
 	{ title: 'Bingo drum', start: require('/drum') },
 	// Tap the meadow to compare litBase and litBody under primary and accent lighting.
 	{ title: 'Blend & flash', start: require('/blend') },
-	{ title: 'Camera', start: require('/camera') },
+	{ title: L('demo_camera'), start: require('/camera') },
 	{ title: 'Cards', start: require('/cards') },
 	{ title: 'Circle solids', start: require('/circles') },
 	{ title: 'Demoscene', start: require('/demoscene') },
+	{ title: L('scale_title'), start: require('/display-scale') },
 	{ title: 'Flappy pig', start: require('/flappy') },
 	{ title: 'Flip', start: require('/flip') },
-	{ title: 'Hitbox', start: require('/hitbox') },
+	{ title: L('demo_hitbox'), start: require('/hitbox') },
+	{ title: L('light_title'), start: require('/lighting') },
 	{ title: 'Maze (A*)', start: require('/maze') },
-	{ title: 'Particles', start: require('/particles') },
+	{ title: L('motion_title'), start: require('/motion-replay') },
+	{ title: L('demo_particles'), start: require('/particles') },
 	{ title: 'Path & chain', start: require('/path') },
 	{ title: 'Platformer', start: require('/platformer') },
 	{ title: 'Plinko', start: require('/plinko') },
 	{ title: 'Pool', start: require('/pool') },
 	{ title: 'Point & click', start: require('/pointclick') },
 	{ title: 'Puzzle demo', start: require('/puzzle') },
-	{ title: 'Racing', start: require('/racing') },
+	{ title: L('push_title'), start: require('/push-boxes') },
+	{ title: L('demo_racing'), start: require('/racing') },
 	{ title: L('ra_title'), start: require('/racing-advanced') },
 	{ title: 'Raycast', start: require('/raycast') },
 	{ title: 'Rhythm', start: require('/rhythm') },
@@ -75,7 +79,7 @@ var demos = [
 	{ title: 'Skate', start: require('/skate') },
 	{ title: 'Slopes', start: require('/slopes') },
 	{ title: 'Swept collision', start: require('/swept') },
-	{ title: 'Text', start: require('/text') },
+	{ title: L('demo_text'), start: require('/text') },
 	{ title: 'Tile map (120x90)', start: require('/tilemap') },
 	{ title: 'Time scale', start: require('/timescale') },
 	{ title: 'Top-Down Level', start: require('/topdown') },

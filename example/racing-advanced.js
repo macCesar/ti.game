@@ -30,7 +30,7 @@ module.exports = function () {
 		gravel: { x: 320, y: 52, width: 384, height: 96 }
 	};
 	var track = oval, origin = 0;
-	var surroundings, overview = false;
+	var surroundings, cameraMode = 'follow';
 	var markers = [], finish, warningTicks = 0;
 	// Separate the maps so native skid marks stay on their own track.
 	var tracks = [oval, circuit, circuit.sweeping];
@@ -38,12 +38,13 @@ module.exports = function () {
 	var CAR_SIZE = Math.round(oval.size * 0.25 * 0.42);
 	var MAX_SPEED = oval.size * 0.8;
 	var speedLimit = MAX_SPEED, roadLimit = MAX_SPEED;
+	var wheelbase = CAR_SIZE * 0.6;
 	var ENGINE_POWER = MAX_SPEED * 1.1;
 	// Higher grip clears lateral slip sooner. The lower lateral acceleration
 	// limit widens fast turns without changing the low-speed steering geometry.
-	var asphalt = { speed: MAX_SPEED, drag: 0.8, grip: 5, limit: 1680 };
-	var gravel = { speed: MAX_SPEED * 0.73, drag: 1.1, grip: asphalt.grip * 0.6, limit: asphalt.limit * 0.59 };
-	var grass = { speed: MAX_SPEED * 0.52, drag: 1.5, grip: asphalt.grip * 0.75, limit: asphalt.limit * 0.32 };
+	var asphalt = { drive: 1, brake: 1, speed: MAX_SPEED, drag: 0.8, grip: 5, limit: 1680 };
+	var gravel = { drive: 0.82, brake: 0.72, speed: MAX_SPEED * 0.73, drag: 1.1, grip: asphalt.grip * 0.6, limit: asphalt.limit * 0.59 };
+	var grass = { drive: 0.76, brake: 0.62, speed: MAX_SPEED * 0.52, drag: 1.5, grip: asphalt.grip * 0.75, limit: asphalt.limit * 0.32 };
 
 	function sheet(name, width, height) {
 		return Game.createSpriteSheet({ image: 'assets/' + name + '.png',
@@ -90,7 +91,7 @@ module.exports = function () {
 			hitboxShape: 'rotatedRect', hitboxScale: 56 / 64,
 			solidWith: ['wall'], swept: true, restitution: 0,
 			carMode: true, enginePower: ENGINE_POWER, maxSpeed: MAX_SPEED,
-			wheelbase: CAR_SIZE * 0.6, maxSteeringAngle: 18, maxLateralAcceleration: asphalt.limit,
+			wheelbase: wheelbase, maxSteeringAngle: 18, maxLateralAcceleration: asphalt.limit,
 			grip: asphalt.grip, drag: asphalt.drag, skidMarks: true,
 			// Keep slip detection independent of turbo and surface speed changes.
 			skidThreshold: MAX_SPEED * 0.12,
@@ -110,8 +111,8 @@ module.exports = function () {
 			smoke.push(emitter);
 			view.add(emitter);
 		});
-		ui = controls(win, car, reset, turbo, selectTrack, toggleCamera, setSpeedLimit);
-		surface = asphalt;
+		ui = controls(win, car, reset, turbo, selectTrack, toggleCamera, setSpeedLimit, toggleSuspension);
+		terrain(track.startX, track.startY, Math.PI / 2);
 		previous = { x: car.x, y: car.y };
 		timer = view.every(60, tick);
 	}
@@ -124,31 +125,49 @@ module.exports = function () {
 		return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(0, Math.max(dx, dy)) - radius;
 	}
 	function ovalDepth(x, y) {
-		// The verge is only 52 px wide. Account for the tires reaching it before the center.
-		var outerDepth = distance(x, y, 460, 460, 104) + CAR_SIZE * 0.28;
-		return Math.max(outerDepth, -distance(x, y, 204, 172, 64));
+		return Math.max(distance(x, y, 460, 460, 104), -distance(x, y, 204, 172, 64));
 	}
-	function terrain(x, y) {
-		var depth = track.depth(x, y);
-		var patch = track.gravel;
-		var onGravel = x >= patch.x && x <= patch.x + patch.width && y >= patch.y && y <= patch.y + patch.height;
-		var ground = depth > 0 ? grass : onGravel ? gravel : asphalt;
-		// At full speed the car travels up to 49 px between samples.
-		// Ease into the speed cap over 90 px while keeping lateral grip unchanged.
-		var resistance = ground === grass ? Math.min(1, depth / 90) : 1;
-		var amount = ground === grass ? Math.min(1, depth / 30) : 1;
-		if (ground === surface && resistance === state.depth) return;
+
+	// A controlled comparison of Racer's suspension damage, independent of tire wear.
+	function toggleSuspension() {
+		state.damaged = !state.damaged;
+		terrain(car.x - origin, car.y - origin, car.rotation * Math.PI / 180);
+		ui.display(state);
+	}
+	var lastContacts;
+	function terrain(x, y, angle) {
+		var s = Math.sin(angle), c = Math.cos(angle), patch = track.gravel;
+		var contacts = [], ground = asphalt, speed = 0, limit = 0, grip = 0;
+		// Front left, front right, rear left, rear right in the car's local axes.
+		for (var i = 0; i < 4; i++) {
+			var axle = i < 2 ? wheelbase / 2 : -wheelbase / 2;
+			var side = (i % 2 ? 1 : -1) * CAR_SIZE * 0.22;
+			var px = x + axle * s + side * c, py = y - axle * c + side * s;
+			var depth = track.depth(px, py);
+			var loose = px >= patch.x && px <= patch.x + patch.width && py >= patch.y && py <= patch.y + patch.height;
+			var material = depth > 0 ? grass : loose ? gravel : asphalt;
+			if (material === grass || ground === asphalt) ground = material;
+			var resistance = material === grass ? Math.min(1, depth / 90) : 1;
+			var amount = material === grass ? Math.min(1, depth / 30) : 1;
+			var traction = 1 + (material.grip / asphalt.grip - 1) * amount;
+			contacts.push(1 + (material.drive - 1) * amount, 1 + (material.brake - 1) * amount,
+				traction * (state.damaged ? 0.64 : 1), asphalt.drag + (material.drag - asphalt.drag) * resistance);
+			grip += traction;
+			limit += asphalt.limit + (material.limit - asphalt.limit) * amount;
+			speed += asphalt.speed + (material.speed - asphalt.speed) * resistance;
+		}
+		if (surface && contacts.every(function (value, index) { return value === lastContacts[index]; })) return;
+		lastContacts = contacts;
 		surface = ground;
 		state.surface = ground === grass ? 'grass' : ground === gravel ? 'gravel' : 'asphalt';
-		state.depth = resistance;
 		if (ground !== asphalt) boostTicks = 0;
-		// Interpolate from asphalt every time. Never compound the previous loss.
-		car.drag = asphalt.drag + (ground.drag - asphalt.drag) * resistance;
-		car.grip = asphalt.grip + (ground.grip - asphalt.grip) * amount;
-		car.maxLateralAcceleration = asphalt.limit + (ground.limit - asphalt.limit) * amount;
-		roadLimit = asphalt.speed + (ground.speed - asphalt.speed) * resistance;
+		car.wheelContacts = contacts;
+		// Native physics multiplies the cornering limit by average traction.
+		// Remove the material factor once, leaving suspension damage in effect.
+		car.maxLateralAcceleration = limit / grip;
+		roadLimit = speed / 4;
 		applySpeedLimit();
-		car.enginePower = ENGINE_POWER;
+		car.enginePower = ENGINE_POWER * (boostTicks ? 1.45 * 1.45 : 1);
 		car.skidMarks = ground === asphalt;
 	}
 
@@ -196,7 +215,8 @@ module.exports = function () {
 		state.charge = 100;
 		placeGates();
 		surface = null;
-		terrain(track.startX, track.startY);
+		state.damaged = false;
+		terrain(track.startX, track.startY, Math.PI / 2);
 		fitCamera();
 		ui.display(state);
 	}
@@ -269,11 +289,11 @@ module.exports = function () {
 	function tick() {
 		if (paused || closed) return;
 		var x = car.x - origin, y = car.y - origin;
-		terrain(x, y);
+		var rad = car.rotation * Math.PI / 180;
+		terrain(x, y, rad);
 		gates(x, y);
 		var vx = car.velocityX, vy = car.velocityY;
 		state.speed = Math.round(Math.hypot(vx, vy));
-		var rad = car.rotation * Math.PI / 180;
 		var slip = surface === asphalt && car.drifting ? Math.abs(vx * Math.cos(rad) + vy * Math.sin(rad)) : 0;
 		var driftLevel = Math.min(1, slip / (MAX_SPEED * 0.3));
 		setSmoke(Math.round(28 * driftLevel));
@@ -290,17 +310,19 @@ module.exports = function () {
 	}
 
 	function toggleCamera() {
-		overview = !overview;
+		cameraMode = cameraMode === 'follow' ? 'close' : cameraMode === 'close' ? 'overview' : 'follow';
 		fitCamera();
-		return overview;
+		return cameraMode;
 	}
 	function fitCamera() {
 		// Frame the opening between the fixed controls. The native camera
 		// uses fractions of the entire GL surface, including the covered area.
 		var w = viewport.width, h = viewport.height;
 		var openW = w - 2 * viewport.side, openH = h - viewport.top - viewport.bottom;
+		var overview = cameraMode === 'overview';
 		var scale = overview ? Math.min(openW, openH) / (track.size * 1.04) :
 			Math.max(Math.min(openW, openH) / 720, Math.max(openW, openH) / 1100);
+		if (cameraMode === 'close') scale = Math.min(scale * 1.45, Math.max(scale * 1.1, Math.min(openW, openH) / 440));
 		var centerY = viewport.top + openH / 2;
 		var margin = 28 * scale;
 		var pad = 200;
