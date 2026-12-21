@@ -1251,25 +1251,25 @@ and hairpins. Its engine power, default top speed and wheelbase on dry
 asphalt match Racing on a 1024 × 1024 surface without turbo.
 Racing Advanced uses `grip: 5` to reduce sideways slip and
 `maxLateralAcceleration: 1680` for wider turns at high speed.
-Switch to **Wheel** or **Pedal** independently to compare inputs. Selecting a different track
-starts a fresh run and keeps the controls you chose. Both tracks use the
-same car and default top speed of 819.2 world pixels per second at any zoom.
+Switch to **Wheel** or **Pedal** independently to compare inputs.
+Reset keeps the controls you chose. Default top speed is 819.2 world
+pixels per second at any zoom.
 
 Tap **Max 100%** to lower the limit in five-point steps to 50%, then return to 100%.
 The percentage limits top speed independently of throttle. It takes effect
-during the run and stays selected across resets and track changes until
+during the run and stays selected across resets until
 you close the demo. Engine power, steering and grip stay the same. Lower
 surface limits still apply. Turbo temporarily raises the selected limit by 45%.
-Try **Max 75%** with the arrows on Track 1 to practice the hairpins.
+Try **Max 75%** with the arrows to practice the hairpins.
 
 Tap **Closer** for a tighter view, **Full track** to see the entire circuit
 and **Zoom in** to follow the car again. Switching views keeps your inputs, turbo and lap progress.
-The selected view stays active across resets and track changes.
+The selected view stays active across resets.
 
-Both tracks start with the same follow view and fixed orientation. Native
+The camera starts in follow mode with a fixed orientation. Native
 `follow` margins let the car move near the center of the play area.
 The camera eases into turns and looks ahead in the direction of travel.
-Resetting or switching tracks frames the starting line immediately.
+Resetting frames the starting line immediately.
 
 Drag around the wheel to steer up to 120° per side by default. The front wheels turn
 linearly up to 18° per side. The arrows apply the full 18° immediately.
@@ -1297,31 +1297,28 @@ Use **Full track** to find it, then drive through it in the indicated
 direction. You keep the checkpoints already earned. Each checkpoint and
 the finish line allow half a car width beyond the edge of the road.
 
-- **Track 1** is a 2048 × 2048 circuit. Follow the arrows through
-  the S-bends on the right, the top straight and the two opposing hairpins.
-  Nine checkpoints cover the S-bends, the top straight, the hairpins,
-  the westbound straight after the second hairpin and the final turn.
-  The broad bottom turn leads back to the finish. The artwork and grass tests
-  share the centerline in `example/racing-circuit.js`. At low speed, the
-  tightest turns (226 px radius) need about 16° of front wheel angle,
-  or 107° on the steering wheel. Slow down before entering the hairpins.
-- **Track 2** is a 4096 × 4096 circuit with longer straights and sweeping
-  bends. Follow the right-hand S, cross the top straight, then take the
-  left-side offset into the final bend. Six checkpoints cover these sections.
-  The 360 px wide road has centerline
-  radii of 650–900 px. At normal top speed the lateral acceleration limit
-  allows a radius of about 400 px on asphalt. Try short arrow presses or
-  small steering angles here. The pedal percentage shows throttle input,
-  while the speed readout shows actual motion in world pixels per second.
+Follow the arrows around the 2048 × 2048 circuit through
+the S-bends on the right, the top straight and the two opposing hairpins.
+Nine checkpoints cover the S-bends, the top straight, the hairpins,
+the westbound straight after the second hairpin and the final turn.
+The broad bottom turn leads back to the finish. The artwork and grass tests
+share the centerline in `example/racing-circuit.js`. At low speed, the
+tightest turns (226 px radius) need about 16° of front wheel angle,
+or 107° on the steering wheel. Slow down before entering the hairpins.
 
-Try the gravel strip on the top straight of any track, then take the
+At normal top speed the lateral acceleration limit allows a radius of
+about 400 px on asphalt. Try short arrow presses or small steering angles.
+The pedal percentage shows throttle input, while the speed readout shows
+actual motion in world pixels per second.
+
+Try the gravel strip on the top straight, then take the
 asphalt beside it. Try driving along the seam with two wheels on each side.
 The example samples the two axles in world space and sends a new contact
 array only when a value changes. The engine applies traction, braking,
 lateral grip and rolling drag at each wheel. Uneven forces turn the car.
 Tap the surface readout to simulate suspension damage (red) or repair it.
 Damage reduces lateral traction by 36% on all four tires. This is an example
-rule, not a spring simulation. Resetting or changing tracks repairs the car.
+rule, not a spring simulation. Resetting repairs the car.
 
 ```js
 // Racing Advanced, with the left tires on gravel and the right tires on asphalt.
@@ -1370,7 +1367,7 @@ separate loops. Turbo and completed laps trigger one-shot effects. Run
 
 Run `node --test tests/example-input/racing.test.js` for the control and race
 tests. The assets are included. To regenerate the checkpoint markers, wheel, gravel, trackside
-scenery, both circuits and Android string resources, run
+scenery, the circuit and Android string resources, run
 `node tools/racing-assets.js` with `rsvg-convert` installed.
 
 ## Names and percentages

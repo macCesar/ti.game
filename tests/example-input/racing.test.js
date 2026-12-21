@@ -270,39 +270,35 @@ test('only the perimeter is solid and driving stays active at all four grass edg
 test('native follow leaves room for corrections and frames the car between fixed controls', () => {
 	const { view, get, car, tick, win, resize, children } = demo();
 	const verge = children.find(n => n.sheet && n.sheet.image === 'assets/racing-verge.png');
-	for (const track of ['ra_track_one', 'ra_track_two']) {
-		get(track).emit('click');
-		const map = children.find(n => n.sheet && n.sheet.image ===
-			(track === 'ra_track_one' ? 'assets/racing-circuit.png' : 'assets/racing-sweeping.png'));
-		assert.equal(verge.x, map.x);
-		assert.equal(verge.y, map.y);
-		assert.ok(verge.width > map.width);
-		for (const [w, h] of [[360, 680], [780, 340]]) {
-			resize(w, h);
-			const options = view.followOptions;
-			assert.equal(view.followTarget, car);
-			assert.ok(options.leftMargin < 0.5 && options.rightMargin > 0.5);
-			assert.ok(options.topMargin < options.bottomMargin);
-			assert.ok(options.smoothing > 0 && options.smoothing < 1);
-			assert.ok(options.lookAheadX > 0 && options.lookAheadY > 0 && options.lookAheadSmoothing > 0);
-			const y = h + (car.y - view.cameraY - h) * view.cameraScale;
-			assert.ok(Math.abs(y - (options.topMargin + options.bottomMargin) * h) < 0.01);
-			assert.ok(y > 2 * 54 && y < (w > h ? 2 * h : 2 * get('ra_reset').top));
-			assert.ok(map.width * view.cameraScale > Math.min(w, h) * 2);
-			const start = [view.cameraX, view.cameraY];
-			view.cameraX += 110;
-			view.cameraY -= 80;
-			tick();
-			assert.deepEqual([view.cameraX, view.cameraY], [start[0] + 110, start[1] - 80]);
-			get('ra_reset').emit('click');
-			assert.deepEqual([view.cameraX, view.cameraY], start);
-		}
+	const map = children.find(n => n.sheet?.image === 'assets/racing-circuit.png');
+	assert.equal(verge.x, map.x);
+	assert.equal(verge.y, map.y);
+	assert.ok(verge.width > map.width);
+	for (const [w, h] of [[360, 680], [780, 340]]) {
+		resize(w, h);
+		const options = view.followOptions;
+		assert.equal(view.followTarget, car);
+		assert.ok(options.leftMargin < 0.5 && options.rightMargin > 0.5);
+		assert.ok(options.topMargin < options.bottomMargin);
+		assert.ok(options.smoothing > 0 && options.smoothing < 1);
+		assert.ok(options.lookAheadX > 0 && options.lookAheadY > 0 && options.lookAheadSmoothing > 0);
+		const y = h + (car.y - view.cameraY - h) * view.cameraScale;
+		assert.ok(Math.abs(y - (options.topMargin + options.bottomMargin) * h) < 0.01);
+		assert.ok(y > 2 * 54 && y < (w > h ? 2 * h : 2 * get('ra_reset').top));
+		assert.ok(map.width * view.cameraScale > Math.min(w, h) * 2);
+		const start = [view.cameraX, view.cameraY];
+		view.cameraX += 110;
+		view.cameraY -= 80;
+		tick();
+		assert.deepEqual([view.cameraX, view.cameraY], [start[0] + 110, start[1] - 80]);
+		get('ra_reset').emit('click');
+		assert.deepEqual([view.cameraX, view.cameraY], start);
 	}
 	win.emit('close');
 	assert.equal(view.followTarget, null);
 });
 
-test('full track and zoom preserve an active run and fit both maps after resizing', () => {
+test('full track and zoom preserve an active run and fit the circuit after resizing', () => {
 	const { view, get, car, tick, resize, children } = demo();
 	get('ra_gas').emit('touchstart');
 	get('ra_left').emit('touchstart');
@@ -329,27 +325,24 @@ test('full track and zoom preserve an active run and fit both maps after resizin
 	assert.equal(view.cameraX + view.rect.width, car.x);
 	get('ra_close_view').emit('click');
 	get('ra_full_track').emit('click');
-	for (const [tab, image] of [['one', 'racing-circuit'], ['two', 'racing-sweeping']]) {
-		get('ra_track_' + tab).emit('click');
-		get('ra_reset').emit('click');
-		const map = children.find(n => n.sheet && n.sheet.image === 'assets/' + image + '.png');
-		for (const [w, h] of [[360, 680], [780, 340]]) {
-			resize(w, h);
-			assert.equal(view.followTarget, null);
-			const top = get('ra_zoom_in').top + get('ra_zoom_in').height;
-			const bottom = w > h ? h : get('ra_reset').top;
-			const x = w + (map.x - view.cameraX - w) * view.cameraScale;
-			const y = h + (map.y - view.cameraY - h) * view.cameraScale;
-			const half = map.width * view.cameraScale / 2;
-			assert.ok(x - half >= 0 && x + half <= 2 * w);
-			assert.ok(y - half >= 2 * top && y + half <= 2 * bottom);
-		}
+	get('ra_reset').emit('click');
+	const map = children.find(n => n.sheet?.image === 'assets/racing-circuit.png');
+	for (const [w, h] of [[360, 680], [780, 340]]) {
+		resize(w, h);
+		assert.equal(view.followTarget, null);
+		const top = get('ra_zoom_in').top + get('ra_zoom_in').height;
+		const bottom = w > h ? h : get('ra_reset').top;
+		const x = w + (map.x - view.cameraX - w) * view.cameraScale;
+		const y = h + (map.y - view.cameraY - h) * view.cameraScale;
+		const half = map.width * view.cameraScale / 2;
+		assert.ok(x - half >= 0 && x + half <= 2 * w);
+		assert.ok(y - half >= 2 * top && y + half <= 2 * bottom);
 	}
 	get('ra_zoom_in').emit('click');
 	assert.equal(view.followTarget, car);
 });
 
-test('switching tracks resets the run but keeps inputs, physics and a single timer', () => {
+test('reset keeps the control modes, physics and a single timer', () => {
 	const { get, tick, car, view, timers, children, resize } = demo();
 	const initial = [car.x, car.y, view.cameraScale, view.cameraX, view.cameraY];
 	const tuning = () => [car.maxSpeed, car.enginePower, car.grip, car.drag, car.maxLateralAcceleration, car.wheelbase, car.skidThreshold];
@@ -360,35 +353,24 @@ test('switching tracks resets the run but keeps inputs, physics and a single tim
 	tick(1816, 1480);
 	tick(1816, 1440);
 	assert.ok(get('ra_lap 1 1 9'));
-	get('ra_track_two').emit('click');
-	assert.ok(get('ra_lap 1 0 6') && get('ra_turbo') && get('ra_arrows') && get('ra_buttons'));
+	get('ra_reset').emit('click');
+	assert.ok(get('ra_lap 1 0 9') && get('ra_turbo') && get('ra_arrows') && get('ra_buttons'));
 	assert.deepEqual(tuning(), original);
 	assert.equal(view.cameraScale, initial[2]);
 	const start = [car.x, car.y];
-	const map = children.find(n => n.sheet && n.sheet.image === 'assets/racing-sweeping.png');
-	assert.equal(map.width, 4096);
-	assert.equal(view.cameraX + view.rect.width, car.x);
-	const walls = children.filter(n => car.solidWith.includes(n.collisionGroup));
-	for (const d of [-2048, 2048]) {
-		assert.ok(walls.some(w => Math.abs(w.x - map.x - d) < w.width / 2 && w.y === map.y));
-		assert.ok(walls.some(w => Math.abs(w.y - map.y - d) < w.height / 2 && w.x === map.x));
-	}
-	tick(map.x + 352, map.y - 1808);
+	tick(1100, 150);
 	assert.ok(get('ra_gravel'));
-	get('ra_track_two').emit('click');
-	assert.ok(get('ra_gravel'), 'the active tab must not restart the run');
 	get('ra_reset').emit('click');
 	assert.deepEqual([car.x, car.y], start);
 	resize(780, 340);
 	assert.equal(view.cameraX + view.rect.width, car.x);
 	resize(360, 680);
-	get('ra_track_one').emit('click');
 	assert.deepEqual([car.x, car.y, view.cameraScale, view.cameraX, view.cameraY], initial);
 	assert.equal(timers.size, 1);
 	assert.deepEqual(tuning(), original);
 });
 
-test('Track 1 centerline stays within the steering range at low speed', () => {
+test('circuit centerline stays within the steering range at low speed', () => {
 	const { car } = demo();
 	const { line } = require('../../example/racing-circuit');
 	const minRadius = car.wheelbase / Math.tan(car.maxSteeringAngle * Math.PI / 180);
@@ -405,56 +387,20 @@ test('Track 1 centerline stays within the steering range at low speed', () => {
 	}
 });
 
-test('Track 2 has room to turn at top speed, detects gravel and counts one lap through the esses', () => {
-	const { car, tick, get } = demo();
-	const course = require('../../example/racing-circuit').sweeping;
-	get('ra_track_two').emit('click');
-	const origin = car.x - course.startX;
-	const drive = (x, y) => tick(origin + x, origin + y);
-	const minimum = car.maxSpeed ** 2 / car.maxLateralAcceleration;
-	drive(3600, 2820);
-	drive(3600, 2780);
-	assert.ok(get('ra_lap 1 1 6'));
-	drive(2048, 2048);
-	assert.ok(get('ra_grass') && get('ra_lap 1 1 6'));
-	drive(2400, 240);
-	assert.ok(get('ra_gravel'));
-	get('ra_reset').emit('click');
-	const points = [[course.startX, course.startY], ...course.line, [course.finishX + 80, course.startY]];
-	for (let i = 1; i < points.length; i++) {
-		const [ax, ay] = points[i - 1], [bx, by] = points[i];
-		const distance = Math.hypot(bx - ax, by - ay);
-		if (i + 1 < points.length) {
-			const [cx, cy] = points[i + 1];
-			const area = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
-			if (area > 1e-6) assert.ok(distance * Math.hypot(cx - bx, cy - by) *
-				Math.hypot(cx - ax, cy - ay) / (2 * area) > minimum);
-		}
-		const steps = Math.ceil(distance / 40);
-		for (let j = 1; j <= steps; j++) {
-			drive(ax + (bx - ax) * j / steps, ay + (by - ay) * j / steps);
-			assert.ok(get('ra_asphalt'));
-		}
-	}
-	assert.ok(get('ra_lap 2 0 6'));
-});
-
-test('Track 1 follows the rendered line, rejects shortcuts and scores one forward lap', () => {
-	const { car, tick, get } = demo();
+test('circuit follows the rendered line, rejects shortcuts and scores one forward lap', () => {
+	const { tick, get } = demo();
 	const course = require('../../example/racing-circuit');
-	const origin = car.x - course.startX;
-	const drive = (x, y) => tick(origin + x, origin + y);
-	drive(1816, 1480);
-	drive(1816, 1440);
+	tick(1816, 1480);
+	tick(1816, 1440);
 	assert.ok(get('ra_lap 1 1 9'));
-	drive(550, 450);
+	tick(550, 450);
 	assert.ok(get('ra_lap 1 1 9') && get('ra_grass'));
-	drive(1240, 232);
-	drive(1180, 232);
+	tick(1240, 232);
+	tick(1180, 232);
 	assert.ok(get('ra_missed_gate').visible);
 	assert.ok(get('ra_lap 1 1 9'));
-	drive(990, course.startY);
-	drive(1040, course.startY);
+	tick(990, course.startY);
+	tick(1040, course.startY);
 	assert.ok(get('ra_lap 1 1 9'), 'cutting back to the finish cannot score');
 	get('ra_reset').emit('click');
 	let last = [course.startX, course.startY];
@@ -462,57 +408,51 @@ test('Track 1 follows the rendered line, rejects shortcuts and scores one forwar
 		const dx = point[0] - last[0], dy = point[1] - last[1];
 		const samples = Math.ceil(Math.hypot(dx, dy) / 45);
 		for (let i = 1; i <= samples; i++) {
-			drive(last[0] + dx * i / samples, last[1] + dy * i / samples);
+			tick(last[0] + dx * i / samples, last[1] + dy * i / samples);
 			assert.ok(get('ra_asphalt'));
 		}
 		last = point;
 	}
 	assert.ok(get('ra_lap 2 0 9'));
-	drive(950, course.startY);
-	drive(1100, course.startY);
+	tick(950, course.startY);
+	tick(1100, course.startY);
 	assert.ok(get('ra_lap 2 0 9'));
 });
 
-test('Track 1 accepts curb crossings, keeps earned gates and lets a driver recover a missed gate', () => {
-	const { car, tick, get, children, sounds } = demo();
-	const course = require('../../example/racing-circuit');
+test('circuit accepts curb crossings, keeps earned gates and lets a driver recover a missed gate', () => {
+	const { tick, get, children, sounds } = demo();
 	const visible = () => children.filter(n => n.sheet?.image === 'assets/racing-gate.png' && n.visible);
-	const origin = car.x - course.startX;
-	const drive = (x, y) => tick(origin + x, origin + y);
 	assert.equal(visible().length, 9);
 	assert.equal(visible()[0].frame, 1);
-	drive(1816 + 155, 1480);
-	drive(1816 + 155, 1440);
+	tick(1816 + 155, 1480);
+	tick(1816 + 155, 1440);
 	assert.ok(get('ra_grass') && get('ra_lap 1 1 9'));
 	assert.deepEqual(visible().slice(0, 3).map(n => n.frame), [2, 1, 0]);
-	drive(1700, 1000);
-	drive(1700, 960);
-	drive(1816, 520);
-	drive(1816, 480);
+	tick(1700, 1000);
+	tick(1700, 960);
+	tick(1816, 520);
+	tick(1816, 480);
 	assert.ok(get('ra_missed_gate').visible);
 	assert.ok(get('ra_lap 1 1 9'));
-	drive(1456, 960);
-	drive(1456, 1000);
+	tick(1456, 960);
+	tick(1456, 1000);
 	assert.ok(get('ra_lap 1 1 9'), 'crossing backwards does not validate the gate');
-	drive(1456, 960);
+	tick(1456, 960);
 	assert.ok(!get('ra_missed_gate').visible && get('ra_lap 1 2 9'));
 	for (const [x, y] of [[1816, 520], [1816, 480], [1220, 232], [1180, 232],
 		[274, 440], [274, 470], [640, 684], [680, 684], [1088, 890], [1088, 930],
-		[720, 1136], [680, 1136], [218, 1450], [218, 1490]]) drive(x, y);
+		[720, 1136], [680, 1136], [218, 1450], [218, 1490]]) tick(x, y);
 	assert.ok(get('ra_lap 1 9 9'));
-	drive(900, 2020);
+	tick(900, 2020);
 	assert.ok(get('ra_grass') && get('ra_lap 1 9 9'));
-	drive(1000, 1957);
-	drive(1040, 1957);
+	tick(1000, 1957);
+	tick(1040, 1957);
 	assert.ok(get('ra_lap 2 0 9') && get('ra_grass'));
 	assert.equal(sounds.lap.plays, 1);
 	assert.equal(visible()[0].frame, 1);
-	get('ra_track_two').emit('click');
-	assert.equal(visible().length, 6);
-	assert.ok(get('ra_lap 1 0 6'));
 });
 
-test('speed limit cycles while racing and survives resets, camera and track changes', () => {
+test('speed limit cycles while racing and survives resets and camera changes', () => {
 	const { car, get, tick, resize } = demo();
 	const full = car.maxSpeed;
 	get('ra_gas').emit('touchstart');
@@ -532,7 +472,7 @@ test('speed limit cycles while racing and survives resets, camera and track chan
 		assert.deepEqual(driving(), before);
 		assert.ok(get('ra_lap 1 1 9'));
 	}
-	for (const action of ['ra_close_view', 'ra_full_track', 'ra_reset', 'ra_track_two', 'ra_track_one', 'ra_zoom_in']) {
+	for (const action of ['ra_close_view', 'ra_full_track', 'ra_reset', 'ra_zoom_in']) {
 		get(action).emit('click');
 		assert.equal(car.maxSpeed, full * 0.95);
 	}
@@ -619,21 +559,16 @@ test('turbo expires or ends on gravel, grass blends, reset and close clean up', 
 	assert.equal(app.listenerCount('resume'), 0);
 });
 
-test('both advanced tracks start at their first gate and reject an early finish', () => {
+test('one circuit opens without track buttons and rejects an early finish', () => {
 	const { car, get, children, tick, sounds } = demo();
-	const circuit = require('../../example/racing-circuit');
-	const tabs = children.filter(n => /^ra_track_/.test(n.text));
-	assert.deepEqual(tabs.map(n => n.text), ['ra_track_one', 'ra_track_two']);
-	for (const [index, course] of [circuit, circuit.sweeping].entries()) {
-		tabs[index].emit('click');
-		const marker = children.find(n => n.sheet?.image === 'assets/racing-gate.png' && n.frame === 1 && n.visible);
-		const origin = car.x - course.startX;
-		assert.equal(car.y - origin, course.startY);
-		assert.deepEqual([marker.x - origin, marker.y - origin], [course.checkpoints[0].x, course.checkpoints[0].y]);
-		tick(origin + course.finishX + 20, car.y);
-		assert.ok(get('ra_lap 1 0 ' + course.checkpoints.length));
-		assert.equal(sounds.lap.plays, 0);
-	}
+	const course = require('../../example/racing-circuit');
+	assert.equal(children.filter(n => /^ra_track_/.test(n.text)).length, 0);
+	assert.equal(children.filter(n => n.collisionGroup === 'wall').length, 4);
+	const marker = children.find(n => n.sheet?.image === 'assets/racing-gate.png' && n.frame === 1 && n.visible);
+	assert.deepEqual([marker.x, marker.y], [course.checkpoints[0].x, course.checkpoints[0].y]);
+	tick(course.finishX + 20, car.y);
+	assert.ok(get('ra_lap 1 0 9'));
+	assert.equal(sounds.lap.plays, 0);
 });
 
 test('engine stays silent at rest and fades in and out with motion in either direction', () => {

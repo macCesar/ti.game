@@ -1,10 +1,9 @@
 // Racing Advanced. Classic Titanium, no Alloy or external controller needed.
-// All tracks share one car and the same world-space driving physics.
 // Only the camera and the native control layout change when resizing.
 var Game = require('ti.game');
 var controls = require('/racing-controls');
 var sound = require('/racing-sound');
-var circuit = require('/racing-circuit');
+var track = require('/racing-circuit');
 
 module.exports = function () {
 	var win = Ti.UI.createWindow({
@@ -18,14 +17,11 @@ module.exports = function () {
 	var audio = sound();
 	var state = { lap: 1, gates: 0, charge: 100, speed: 0, surface: 'asphalt' };
 	var boostTicks = 0;
-	var gate = circuit.gate;
-	var track = circuit, origin = 0;
+	var finish = track.gate(track.finishX, track.startY, 90);
+	state.total = track.checkpoints.length;
 	var surroundings, cameraMode = 'follow';
-	var markers = [], finish, warningTicks = 0;
-	// Separate the maps so native skid marks stay on their own track.
-	var tracks = [circuit, circuit.sweeping];
-	var origins = [0, circuit.size + circuit.sweeping.size];
-	// Keep the car at the same world scale on both circuits, regardless of zoom.
+	var markers = [], warningTicks = 0;
+	// Keep the car at the same world scale regardless of zoom.
 	var CAR_SIZE = 108;
 	var MAX_SPEED = 819.2;
 	var speedLimit = MAX_SPEED, roadLimit = MAX_SPEED;
@@ -41,13 +37,17 @@ module.exports = function () {
 		return Game.createSpriteSheet({ image: 'assets/' + name + '.png',
 			frameWidth: width, frameHeight: height, smoothing: false });
 	}
-	function addMap(map, offset, image) {
-		var center = offset + map.size / 2;
-		view.add(Game.createSprite({ sheet: image, x: center, y: center, width: map.size, height: map.size }));
+	function addMap() {
+		var center = track.size / 2;
+		surroundings = Game.createSprite({ sheet: sheet('racing-verge', 1024, 1024), zIndex: -1,
+			x: center, y: center, width: track.size * 2, height: track.size * 2 });
+		view.add(surroundings);
+		view.add(Game.createSprite({ sheet: sheet('racing-circuit', 512, 512),
+			x: center, y: center, width: track.size, height: track.size }));
 		// Only the outside of the grass is solid. Overlap the ends at the corners.
-		var span = map.size + 2 * CAR_SIZE;
+		var span = track.size + 2 * CAR_SIZE;
 		var margin = CAR_SIZE / 2 - 1; // One pixel inside for contact tolerance.
-		[offset - margin, offset + map.size + margin].forEach(function (edge) {
+		[-margin, track.size + margin].forEach(function (edge) {
 			view.add(Game.createSprite({
 				x: center, y: edge, width: span, height: CAR_SIZE, collisionGroup: 'wall'
 			}));
@@ -57,20 +57,15 @@ module.exports = function () {
 		});
 	}
 	function setup() {
-		// The outer fence and scenery extend beyond the driveable grass.
-		surroundings = Game.createSprite({ sheet: sheet('racing-verge', 1024, 1024), zIndex: -1 });
-		view.add(surroundings);
-		addMap(circuit, origins[0], sheet('racing-circuit', 512, 512));
-		addMap(circuit.sweeping, origins[1], sheet('racing-sweeping', 1024, 1024));
+		addMap();
 		var flags = sheet('racing-gate', 384, 96);
-		// Reuse the same markers when changing tracks.
-		var count = Math.max.apply(null, tracks.map(function (map) { return map.checkpoints.length; }));
-		for (var i = 0; i < count; i++) {
-			var marker = Game.createSprite({ sheet: flags, zIndex: 2, touchEnabled: false, visible: false });
+		track.checkpoints.forEach(function (point) {
+			var marker = Game.createSprite({ sheet: flags, zIndex: 2, touchEnabled: false, visible: true,
+				x: point.x, y: point.y, rotation: point.rotation, width: 2 * track.halfWidth + 64, height: 96 });
 			markers.push(marker);
 			view.add(marker);
-		}
-		placeGates();
+		});
+		showProgress();
 		car = Game.createSprite({
 			sheet: sheet('car', 64, 64), x: track.startX, y: track.startY, rotation: 90, zIndex: 10,
 			width: CAR_SIZE, height: CAR_SIZE, pixelSnap: true,
@@ -97,7 +92,7 @@ module.exports = function () {
 			smoke.push(emitter);
 			view.add(emitter);
 		});
-		ui = controls(win, car, reset, turbo, selectTrack, toggleCamera, setSpeedLimit, toggleSuspension);
+		ui = controls(win, car, reset, turbo, toggleCamera, setSpeedLimit, toggleSuspension);
 		terrain(track.startX, track.startY, Math.PI / 2);
 		previous = { x: car.x, y: car.y };
 		timer = view.every(60, tick);
@@ -106,7 +101,7 @@ module.exports = function () {
 	// A controlled comparison of Racer's suspension damage, independent of tire wear.
 	function toggleSuspension() {
 		state.damaged = !state.damaged;
-		terrain(car.x - origin, car.y - origin, car.rotation * Math.PI / 180);
+		terrain(car.x, car.y, car.rotation * Math.PI / 180);
 		ui.display(state);
 	}
 	var lastContacts;
@@ -167,13 +162,6 @@ module.exports = function () {
 		smokeRate = rate;
 		smoke.forEach(function (e) { e.rate = rate; });
 	}
-	function selectTrack(number) {
-		var next = tracks[number - 1];
-		if (closed || next === track) return;
-		track = next;
-		origin = origins[number - 1];
-		reset();
-	}
 	function reset() {
 		if (closed) return;
 		ui.release();
@@ -182,33 +170,18 @@ module.exports = function () {
 		smoke.forEach(function (e) { e.clear(); });
 		car.velocityX = car.velocityY = 0;
 		car.rotation = 90;
-		car.x = origin + track.startX;
-		car.y = origin + track.startY;
+		car.x = track.startX;
+		car.y = track.startY;
 		previous = { x: track.startX, y: track.startY };
 		state.lap = 1;
 		state.gates = boostTicks = state.speed = 0;
 		state.charge = 100;
-		placeGates();
+		showProgress();
 		surface = null;
 		state.damaged = false;
 		terrain(track.startX, track.startY, Math.PI / 2);
 		fitCamera();
 		ui.display(state);
-	}
-	function placeGates() {
-		finish = gate(track.finishX, track.startY, 90);
-		state.total = track.checkpoints.length;
-		markers.forEach(function (marker, i) {
-			var point = track.checkpoints[i];
-			marker.visible = !!point;
-			if (!point) return;
-			marker.x = origin + point.x;
-			marker.y = origin + point.y;
-			marker.rotation = point.rotation;
-			marker.width = 2 * track.halfWidth + 64;
-			marker.height = 96;
-		});
-		showProgress();
 	}
 	function showProgress() {
 		warningTicks = 0;
@@ -263,7 +236,7 @@ module.exports = function () {
 	// tire marks, advances particles and computes the gauges every frame.
 	function tick() {
 		if (paused || closed) return;
-		var x = car.x - origin, y = car.y - origin;
+		var x = car.x, y = car.y;
 		var rad = car.rotation * Math.PI / 180;
 		terrain(x, y, rad);
 		gates(x, y);
@@ -301,14 +274,11 @@ module.exports = function () {
 		var centerY = viewport.top + openH / 2;
 		var margin = 28 * scale;
 		var pad = 200;
-		var end = origin + track.size;
-		surroundings.x = surroundings.y = origin + track.size / 2;
-		surroundings.width = surroundings.height = track.size * 2;
 		if (overview) view.stopFollow();
 		view.cameraScale = scale;
 		view.cameraBounds = {
-			minX: origin - pad - viewport.side / scale, maxX: end + pad + viewport.side / scale,
-			minY: origin - pad - viewport.top / scale, maxY: end + pad + viewport.bottom / scale
+			minX: -pad - viewport.side / scale, maxX: track.size + pad + viewport.side / scale,
+			minY: -pad - viewport.top / scale, maxY: track.size + pad + viewport.bottom / scale
 		};
 		// Reframe immediately on spawn, reset or resize. During the race
 		// only the native follow loop moves the camera, never the HUD timer.
@@ -319,7 +289,7 @@ module.exports = function () {
 		view.follow(car, {
 			leftMargin: 0.5 - margin / w, rightMargin: 0.5 + margin / w,
 			topMargin: (centerY - margin) / h, bottomMargin: (centerY + margin) / h,
-			maxY: end + pad + viewport.bottom / scale, smoothing: 0.15,
+			maxY: track.size + pad + viewport.bottom / scale, smoothing: 0.15,
 			lookAheadX: 96, lookAheadY: 96, lookAheadSmoothing: 0.065
 		});
 	}
