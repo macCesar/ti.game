@@ -1558,6 +1558,27 @@ never change the car's acceleration, steering or speed limits.
 | `glowOpacity` | Halo strength 0..1, tweenable via `animate` — fade a glow in/out without touching the blur |
 | `blend` | `'normal'`/`'add'`/`'multiply'`/`'screen'` — `add` brightens the backdrop instead of covering it (glows, fire, lasers), `multiply` darkens it (shadows, stains), `screen` lightens softly without blowing out to white (fog, soft light); costs one batch flush per mode change, so group same-blend sprites by `zIndex` |
 
+#### Experimental sprite lighting
+
+The lighting pass adds six optional values of `blend` for sprites on Android and iOS. The example lets you tap the meadow in Blend & flash to compare the original rows with moving lights.
+
+```js
+ground.tintColor = '#131f42';
+ground.blend = 'lit';
+beam.blend = 'light';
+bridge.blend = 'litCover';
+bridge.tintColor = ground.tintColor;
+```
+
+- A visible `light` contributes its texture alpha times its effective opacity to a shared screen-space mask. Overlapping beams combine by source-over alpha. A bright lens keeps its glow in the scene.
+- A `lit` sprite interpolates between its tint and the original texture color with weight `min(1, 2.8 * maskAlpha)`. Its opacity stays unchanged. Sprites with ordinary blending, including HUD elements, keep their existing colors.
+- A `lightAccent` source contributes to the same alpha mask as a `light`. The RGB channels retain the coverage of primary lights alone.
+- A `litBase` sprite receives primary light across its entire frame. Secondary light fades in from 66% to 83% of its height, measured from the top of the artwork before rotation and flipping. Weak secondary light gets up to 2.2 times its original weight. The gain falls smoothly to one at full exposure and applies only to the difference between combined and primary coverage. For example, set a car body to `litBase`, streetlights to `light` and headlights to `lightAccent`. The headlights illuminate the whole road and the rear third of each car. Both types of source share one mask pass.
+- A `litBody` sprite accepts secondary light across the frame wherever the mask has coverage. Its response to this light is strongest at the base and sides, softer near the top and weakest in the center. Use it for a top-down vehicle with its front facing up. Primary lights, opacity and the mask pass are unchanged. The blend example shows both receivers side by side.
+- A `litCover` receives light and clears earlier contributions in proportion to its own alpha. Draw ground lights below the cover and upper lights above it. The single mask supports opaque decks with transparent margins. It does not simulate shadows, depth or separate lighting for translucent floors.
+
+The renderer draws visible sources and covers into one reusable target at a quarter of each screen dimension. It skips this pass when no light is visible. The performance HUD counts these draws. The main scene retains full resolution. On a build without this extension, unknown blend names fall back to normal rendering. Use a matching native build on each platform.
+
 #### Methods
 
 | Method | Description |
