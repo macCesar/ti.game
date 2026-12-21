@@ -46,6 +46,7 @@ var demos = [
 	{ title: 'Flappy pig', start: require('/flappy') },
 	{ title: 'Flip', start: require('/flip') },
 	{ title: L('demo_hitbox'), start: require('/hitbox') },
+	{ title: L('light_title'), start: require('/lighting') },
 	{ title: 'Maze (A*)', start: require('/maze') },
 	{ title: L('demo_particles'), start: require('/particles') },
 	{ title: 'Path & chain', start: require('/path') },

@@ -1021,6 +1021,7 @@ a feature set — find the one closest to your game and start there. Shared help
 | `flip.js` | Draw-only flips driven by direction and inverted gravity |
 | `hitbox.js` | Global and per-sprite debug overlays with per-axis hitbox correction |
 | `blend.js` | Normal/add/multiply/screen blending and `flash()` |
+| `lighting.js` | Move a light across two ships, compare the mask under a bridge and switch lights off |
 | `text.js` | Screen-fixed HUD, world labels, text buttons, wrapping and attachment |
 | `swept.js` | Fast bullets with and without continuous collision |
 | `path.js` | Looped/smoothed paths, one-shot paths and animation chains |
@@ -1393,14 +1394,34 @@ device test as well.
 
 #### Experimental sprite lighting
 
+Open **Sprite lighting** and tap either ship. Compare the left ship
+(`litBase`) with the right one (`litBody`). The moving primary beam passes
+below the bridge. Tap the bridge to light it from above, then switch
+both lights off to see the original night tint. In `example/lighting.js`
+the lower beam runs on `followPath` while the upper beam uses a tween.
+To rebuild the soft alpha texture, run
+`rsvg-convert tools/spotlight.svg > example/assets/spotlight.png`.
+
 The lighting pass adds six optional values of `blend` for sprites on Android and iOS. The example lets you tap the meadow in Blend & flash to compare the original rows with moving lights.
 
 ```js
+// Add the background, lower light, bridge and upper light in layer order.
+const spot = Game.createSpriteSheet({
+    image: 'assets/spotlight.png', frameWidth: 256, frameHeight: 256
+});
+const beam = Game.createSprite({ sheet: spot, x: 120, y: 280, zIndex: 2 });
 ground.tintColor = '#131f42';
 ground.blend = 'lit';
 beam.blend = 'light';
 bridge.blend = 'litCover';
 bridge.tintColor = ground.tintColor;
+bridge.zIndex = 3;
+view.add(beam);
+const accent = Game.createSprite({
+    sheet: spot, x: 260, y: 300, zIndex: 4, blend: 'lightAccent'
+});
+view.add(accent);
+view.addEventListener('tap', e => accent.animate({ x: e.x, y: e.y, duration: 220 }));
 ```
 
 - A visible `light` contributes its texture alpha times its effective opacity to a shared screen-space mask. Overlapping beams combine by source-over alpha. A bright lens keeps its glow in the scene.
