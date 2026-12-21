@@ -2037,7 +2037,7 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 }
 
 /**
- * Bilateral circle solids: a pair that lists each other's groups and whose
+ * Bilateral circle or oriented box solids: a pair that lists each other's groups and whose
  * sprites are both in `solidMode: 'push'` is resolved once, not once per
  * direction. Separation and the closing part of the relative velocity are
  * shared by inverse mass — for two equal circles with restitution 1 that is
@@ -2056,7 +2056,7 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 	for (NSUInteger i = 0; i < n; i++) {
 		TGSprite *a = _tagged[i];
 		NSSet<NSString *> *ga = a.solidWith;
-		if (!a.circleHitbox || !a.visible || ga.count == 0
+		if ((!a.circleHitbox && !a.obbHitbox) || !a.visible || ga.count == 0
 				|| a.solidMode != TGSolidPush) {
 			continue;
 		}
@@ -2065,26 +2065,37 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 			if (b.taggedIndex <= (NSInteger)i || ![self isBilateralPair:a with:b groups:ga]) {
 				continue;
 			}
-			[a hitCenter:_centerA];
-			[self shiftedHitCenter:b offsetX:[self periodicOffsetFrom:a to:b] out:_centerB];
-			float dx = _centerA[0] - _centerB[0];
-			float dy = _centerA[1] - _centerB[1];
-			float sum = [a hitRadius] + [b hitRadius];
-			float d2 = dx * dx + dy * dy;
-			if (d2 >= sum * sum) {
-				continue;
-			}
 			float nx, ny, penetration;
-			if (d2 > 1e-6f) {
-				float d = sqrtf(d2);
-				nx = dx / d;
-				ny = dy / d;
-				penetration = sum - d;
+			if (a.obbHitbox) {
+				[a hitBox:_boxA];
+				[self shiftedHitBox:b offsetX:[self periodicOffsetFrom:a to:b] out:_boxB];
+				if (![self obb:_boxA vsObb:_boxB out:_contact]) {
+					continue;
+				}
+				nx = _contact[0];
+				ny = _contact[1];
+				penetration = _contact[2];
 			} else {
-				// concentric — the geometry carries no direction
-				nx = 0.0f;
-				ny = -1.0f;
-				penetration = sum;
+				[a hitCenter:_centerA];
+				[self shiftedHitCenter:b offsetX:[self periodicOffsetFrom:a to:b] out:_centerB];
+				float dx = _centerA[0] - _centerB[0];
+				float dy = _centerA[1] - _centerB[1];
+				float sum = [a hitRadius] + [b hitRadius];
+				float d2 = dx * dx + dy * dy;
+				if (d2 >= sum * sum) {
+					continue;
+				}
+				if (d2 > 1e-6f) {
+					float d = sqrtf(d2);
+					nx = dx / d;
+					ny = dy / d;
+					penetration = sum - d;
+				} else {
+					// concentric — the geometry carries no direction
+					nx = 0.0f;
+					ny = -1.0f;
+					penetration = sum;
+				}
 			}
 			// Share the separation by inverse mass instead of moving one
 			// body all of it: the lighter body gives way
@@ -2120,20 +2131,21 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 	}
 }
 
-/** Both circles, both visible, both in push mode, and each listing the
+/** Matching circles or oriented boxes, both visible, both in push mode, and each listing the
  *  other's group. Anything less falls through to the ordinary one-sided
  *  resolver, so `solidWith` keeps its old meaning by default — including a
  *  one-way pairing, where only one side names the other. */
 - (BOOL)isBilateralPair:(TGSprite *)a with:(TGSprite *)b groups:(NSSet<NSString *> *)ga
 {
-	if (!a.circleHitbox || !a.visible || a.solidMode != TGSolidPush) {
+	if (!a.visible || a.solidMode != TGSolidPush) {
 		return NO;
 	}
-	if (!b.circleHitbox || !b.visible || b.solidMode != TGSolidPush) {
+	if (!b.visible || b.solidMode != TGSolidPush) {
 		return NO;
 	}
 	NSSet<NSString *> *gb = b.solidWith;
-	return a.collisionGroup != nil && b.collisionGroup != nil
+	return ((a.circleHitbox && b.circleHitbox) || (a.obbHitbox && b.obbHitbox))
+		&& a.collisionGroup != nil && b.collisionGroup != nil
 		&& [ga containsObject:b.collisionGroup]
 		&& [gb containsObject:a.collisionGroup];
 }
@@ -2169,6 +2181,9 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 			NSString *group = solid.collisionGroup;
 			if (solid == s || group == nil || !solid.visible || ![groups containsObject:group]) {
 				continue;
+			}
+			if (s.obbHitbox && [self isBilateralPair:s with:solid groups:groups]) {
+				continue; // already resolved once as a pair
 			}
 			// Bounciness belongs to the contact, not to one side of it: the
 			// springier of the two surfaces wins, the way Box2D mixes it.

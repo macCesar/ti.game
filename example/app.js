@@ -5,6 +5,8 @@
 //   Platformer: run & jump onto platforms with on-screen controls or a Bluetooth gamepad
 //   Plinko: circular pegs, impact sounds, and random one/ten-chip controls
 //   Volley: Blobby Volley style — you vs. a simple computer player
+//   For vehicle contact, give each car hitboxShape: 'rotatedRect', solidMode: 'push',
+//   collisionGroup: 'cars' and solidWith: ['cars'] to exchange momentum along the struck face.
 //   Racing: pixel top-down racer with pixel snapping, drifting, checkpoints and laps
 //   Cards: select three cards from your hand and play them to the middle
 //   Asteroids: turn/thrust/shoot — Newtonian flight with screen wrapping
