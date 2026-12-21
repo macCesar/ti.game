@@ -1,8 +1,8 @@
 // Native Titanium controls sit over the GL view. The touch surface stays
 // still while its child rotates, so event coordinates never rotate with it.
-module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, setSpeedLimit) {
+module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, setSpeedLimit, toggleSuspension) {
 	var analog = false, wheel = false;
-	var lock = 120, diameter = 0, last, angle = 0, pressing = false;
+	var lock = 120, diameter = 0, last, centerGrip, angle = 0, pressing = false;
 	var android = Ti.Platform.osname === 'android';
 	var held = {};
 	var blue = '#233650', aqua = '#59e4d9', gold = '#ffcb54';
@@ -24,7 +24,9 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 		return cover;
 	}
 	var header = panel(), bottomPanel = panel(), leftPanel = panel(), rightPanel = panel();
-	var lap = label('', aqua), speed = label(''), gear = label(''), road = label('', gold);
+	var lap = label('', aqua), speed = label(''), gear = label(''), road = label('', gold, blue);
+	road.accessibilityLabel = L('ra_suspension');
+	road.addEventListener('click', toggleSuspension);
 	var warning = label(L('ra_missed_gate'), gold, '#101a2c');
 	warning.touchEnabled = warning.visible = false;
 	var tracks = [label(L('ra_track_one'), '#101a2c', aqua), label(L('ra_track_two'), '#ffffff', blue),
@@ -38,11 +40,12 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 			});
 		});
 	});
-	var camera = label(L('ra_full_track'), aqua, blue);
+	var camera = label(L('ra_close_view'), aqua, blue);
 	camera.addEventListener('click', function () {
-		camera.text = toggleCamera() ? L('ra_zoom_in') : L('ra_full_track');
+		var mode = toggleCamera();
+		camera.text = mode === 'overview' ? L('ra_zoom_in') : mode === 'close' ? L('ra_full_track') : L('ra_close_view');
 	});
-	var limits = [100, 87, 80, 75, 64], limitIndex = 0;
+	var limits = [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50], limitIndex = 0;
 	var limit = label(String.format(L('ra_speed_limit'), limits[limitIndex]), gold, blue);
 	limit.addEventListener('click', function () {
 		limitIndex = (limitIndex + 1) % limits.length;
@@ -83,9 +86,31 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 	});
 	rail.add(thumb);
 
+	// Linear profiles change travel. The others soften small corrections.
+	var profiles = [
+		{ lock: 120 }, { lock: 180 }, { lock: 240 }, { lock: 270 },
+		{ lock: 95, dead: 5, gain: 0.2, title: L('ra_soft') },
+		{ lock: 85, dead: 3, gain: 0.35, title: L('ra_medium') },
+		{ lock: 75, dead: 2, gain: 0.5, title: L('ra_direct') },
+		{ lock: 50, dead: 5, exponent: 2.3, title: L('ra_short') }
+	];
+	var profileIndex = 0, profile = profiles[0];
+	var sensitivity = label(String.format(L('ra_steer'), lock), gold, blue);
+	sensitivity.addEventListener('click', function () {
+		if (diameter) return;
+		profileIndex = (profileIndex + 1) % profiles.length;
+		profile = profiles[profileIndex];
+		lock = profile.lock;
+		sensitivity.text = profile.title || String.format(L('ra_steer'), lock);
+	});
+
 	function steer(value) {
 		angle = value;
-		car.steering = angle / lock;
+		var dead = profile.dead || 0;
+		var amount = Math.max(0, Math.abs(angle) - dead) / (lock - dead);
+		var gain = profile.gain || 1;
+		var turn = profile.exponent ? Math.pow(amount, profile.exponent) : amount * (gain + (1 - gain) * amount);
+		car.steering = turn ? Math.sign(angle) * turn : 0;
 		var transform = Ti.UI.createMatrix2D({ rotate: angle });
 		// Apply each drag sample immediately on Android. Only the label rounds.
 		if (android && diameter) rim.animate(Ti.UI.createAnimation({ duration: 0, transform: transform }));
@@ -108,12 +133,23 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 		if (!Number.isFinite(size) || size <= 0) return;
 		diameter = size;
 		last = point(e);
+		centerGrip = Math.hypot(last.x, last.y) <= diameter * 0.12;
 		contact.visible = true;
 		degrees.color = aqua;
 	});
+	function rotate(delta) {
+		var next = Math.max(-lock, Math.min(lock, angle + delta));
+		if (next !== angle) steer(next);
+	}
 	dial.addEventListener('touchmove', function (e) {
 		if (!diameter || !Number.isFinite(e.x) || !Number.isFinite(e.y)) return;
 		var a = last, b = last = point(e);
+		if (centerGrip) {
+			// A new grip on the badge can slide sideways, then continue around the rim.
+			if (Math.abs(b.y) >= diameter * 0.25) centerGrip = false;
+			rotate((b.x - a.x) * 2 * lock / diameter);
+			return;
+		}
 		var cross = a.x * b.y - a.y * b.x, dot = a.x * b.x + a.y * b.y;
 		// A swipe across the axis can look like a half turn. Re-anchor
 		// on the far side without releasing the wheel or changing its angle.
@@ -124,8 +160,7 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 		var gain = Math.min(1, (a.x * a.x + a.y * a.y) / (hub * hub),
 			(b.x * b.x + b.y * b.y) / (hub * hub));
 		var delta = Math.atan2(cross, dot) * gain;
-		var next = Math.max(-lock, Math.min(lock, angle + delta * 180 / Math.PI));
-		if (next !== angle) steer(next);
+		rotate(delta * 180 / Math.PI);
 	});
 
 	function pedal(position) {
@@ -135,12 +170,16 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 		thumb.text = String.format(L('ra_percent'), Math.round(Math.abs(power) * 100));
 	}
 	function slide(e) {
-		if (!pressing || !rail.rect.height) return;
+		if (!pressing || !Number.isFinite(e.y) || !rail.rect.height) return;
 		var y = 0.5 - e.y / rail.rect.height;
 		// A neutral band in the middle, with full power before the ends.
 		pedal(Math.sign(y) * Math.min(1, Math.max(0, (Math.abs(y) - 0.03) / 0.29)));
 	}
-	rail.addEventListener('touchstart', function (e) { pressing = true; slide(e); });
+	rail.addEventListener('touchstart', function (e) {
+		if (pressing || !Number.isFinite(e.y)) return;
+		pressing = true;
+		slide(e);
+	});
 	rail.addEventListener('touchmove', slide);
 	function onRelease(view, fn) {
 		view.addEventListener('touchend', fn);
@@ -174,9 +213,18 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 		releaseWheel();
 		pedal(0);
 	}
+	var buttonX, buttonY, buttonWidth;
+	function positionModes() {
+		if (!buttonWidth) return;
+		var half = (buttonWidth - 4) / 2;
+		box(turnMode, wheel ? buttonX - (half + 4) / 2 : buttonX, buttonY, wheel ? half : buttonWidth, 40);
+		box(sensitivity, buttonX + (half + 4) / 2, buttonY, half, 40);
+		turnMode.font = sensitivity.font = { fontSize: wheel ? Math.min(13, Math.floor(half / 4.5)) : 13, fontWeight: 'bold' };
+	}
 	function modes() {
 		release();
-		dial.visible = degrees.visible = wheel;
+		sensitivity.visible = dial.visible = degrees.visible = wheel;
+		positionModes();
 		left.visible = right.visible = !wheel;
 		rail.visible = analog;
 		brake.visible = gas.visible = !analog;
@@ -228,7 +276,10 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 			box(item, (i < 2 ? x : w - x) + (i % 2 ? 1 : -1) * (key + 4) / 2, y, key, key);
 		});
 		var modeY = wide ? top + 78 : h - controls - 28;
-		box(turnMode, x, modeY, Math.min(side - 12, w * 0.29), 40);
+		buttonX = wide ? x : w * 0.18;
+		buttonY = modeY;
+		buttonWidth = Math.min(side - 12, wide ? side : w * 0.34);
+		positionModes();
 		box(pedalMode, w - x, modeY, Math.min(side - 12, w * 0.29), 40);
 		var action = wide ? side - 12 : Math.min(w * 0.29, 120);
 		box(restart, wide ? x : w / 2, wide ? top + 26 : modeY, action, 40);
@@ -246,6 +297,7 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 		if (warning.visible !== state.missed) warning.visible = state.missed;
 		speed.text = String.format(L('ra_speed'), state.speed);
 		gear.text = String.format(L('ra_gear'), car.gear, car.engineRpm);
+		road.backgroundColor = state.damaged ? '#902e25' : blue;
 		road.text = state.surface === 'grass' ? L('ra_grass') :
 			state.surface === 'gravel' ? L('ra_gravel') : car.drifting ? L('ra_drift') : L('ra_asphalt');
 		boost.text = state.charge === 100 ? L('ra_turbo') : String.format(L('ra_charge'), state.charge);
