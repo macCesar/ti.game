@@ -257,8 +257,20 @@ module.exports = function (win, car, reset, turbo, toggleCamera, setSpeedLimit, 
 		box(degrees, x, y, 54, 24);
 		box(rail, w - x, y, Math.min(76, side * 0.57), size);
 		var key = Math.min(65, (side - 14) / 2, wide ? side : w * 0.17);
+		var boostWidth = Math.min(104, w * 0.21);
+		var keyWidth = key, keyX = x, gap = 4;
+		if (android) {
+			// Keep held buttons clear of Android's back gesture on either edge.
+			var edge = 32;
+			var pairWidth = 2 * (48 + gap);
+			if (!wide) boostWidth = Math.min(boostWidth, Math.max(48, w - 2 * (edge + pairWidth)));
+			var available = wide ? side : (w - boostWidth) / 2;
+			keyWidth = Math.min(key, (available - edge) / 2 - gap);
+			keyX = Math.max(x, edge + keyWidth + gap / 2);
+		}
 		[left, right, brake, gas].forEach(function (item, i) {
-			box(item, (i < 2 ? x : w - x) + (i % 2 ? 1 : -1) * (key + 4) / 2, y, key, key);
+			var center = i < 2 ? keyX : w - keyX;
+			box(item, center + (i % 2 ? 1 : -1) * (keyWidth + gap) / 2, y, keyWidth, key);
 		});
 		var modeY = wide ? top + 78 : h - controls - 28;
 		buttonX = wide ? x : w * 0.18;
@@ -268,7 +280,7 @@ module.exports = function (win, car, reset, turbo, toggleCamera, setSpeedLimit, 
 		box(pedalMode, w - x, modeY, Math.min(side - 12, w * 0.29), 40);
 		var action = wide ? side - 12 : Math.min(w * 0.29, 120);
 		box(restart, wide ? x : w / 2, wide ? top + 26 : modeY, action, 40);
-		box(boost, wide ? w - x : w / 2, wide ? top + 26 : y, wide ? action : Math.min(104, w * 0.21), wide ? 40 : 64);
+		box(boost, wide ? w - x : w / 2, wide ? top + 26 : y, wide ? action : boostWidth, wide ? 40 : 64);
 		var inset = wide ? side : 0;
 		var footer = wide ? 0 : controls + 56;
 		box(header, w / 2, headerHeight / 2, w, headerHeight);
