@@ -6,13 +6,30 @@ static NSString *const TGShaderSource =
 "#include <metal_stdlib>\n"
 	 "using namespace metal;\n"
 	 "struct Vertex { packed_float2 pos; packed_float2 uv; packed_float4 color; };\n"
-	 "struct Out { float4 pos [[position]]; float2 uv; float4 color; };\n"
+	 "struct Out { float4 pos [[position]]; float2 uv; float4 color; float2 coord; };\n"
 	 "vertex Out spriteVertex(const device Vertex *v [[buffer(0)]], constant float4x4 &p [[buffer(1)]], uint "
 	 "i [[vertex_id]]) {\n"
 	 " Out o; o.pos=p*float4(float2(v[i].pos),0,1); o.pos.z=(o.pos.z+o.pos.w)*0.5; o.uv=float2(v[i].uv); "
-	 "o.color=float4(v[i].color); return o; }\n"
+	 "o.color=float4(v[i].color); o.coord=float2(step(1.5f,abs(o.color.a)),step(0.0f,o.color.a)); o.color.a=abs(o.color.a)-2.0f*o.coord.x; return o; }\n"
 	 "fragment float4 spriteFragment(Out i [[stage_in]], texture2d<float> t [[texture(0)]], sampler s "
 	 "[[sampler(0)]]) { return t.sample(s,i.uv)*i.color; }\n"
+	 "fragment float4 lightFragment(Out i [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]]) {\n"
+	 " float4 c=t.sample(s,i.uv); return c*i.color*(0.12+0.88*c.a*c.a); }\n"
+	 "fragment float4 litFragment(Out i [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]],\n"
+	 " texture2d<float> mask [[texture(1)]], constant float4 &lighting [[buffer(0)]]) {\n"
+	 " constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear);\n"
+	 " float4 m=mask.sample(linearSampler,i.pos.xy*lighting.xy); float a=m.a;\n"
+	 " if (lighting.z > 0.0f) {\n"
+	 "   float gain=2.2f/(1.0f+1.2f*min(1.0f,2.8f*a));\n"
+	 "   float weight=smoothstep(0.66f,0.83f,i.coord.y);\n"
+	 "   if (lighting.z > 1.0f) {\n"
+	 "     float edge=smoothstep(0.12f,0.43f,abs(i.coord.x-0.5f));\n"
+	 "     float hood=1.0f-smoothstep(0.12f,0.41f,i.coord.y);\n"
+	 "     weight=mix(0.18f+0.68f*edge+0.35f*hood*(1.0f-edge),1.0f,weight);\n"
+	 "   }\n"
+	 "   a=m.r+max(0.0f,a-m.r)*gain*weight;\n"
+	 " }\n"
+	 " return t.sample(s,i.uv)*mix(i.color,float4(i.color.a),min(1.0f,2.8f*a)); }\n"
 	 "fragment float4 silhouetteFragment(Out i [[stage_in]], texture2d<float> t [[texture(0)]], sampler s "
 	 "[[sampler(0)]]) { return t.sample(s,i.uv).a*i.color; }\n"
 	 "struct Effect { float4 tint; float intensity; float time; };\n"
@@ -54,7 +71,7 @@ static NSString *const TGShaderSource =
 @implementation TGMetalContext
 {
 	id<MTLLibrary> _library;
-	id<MTLRenderPipelineState> _sprites[2][4];
+	id<MTLRenderPipelineState> _sprites[2][8];
 	id<MTLRenderPipelineState> _effects[2];
 	id<MTLRenderPipelineState> _glow[2];
 	id<MTLSamplerState> _samplers[2][2];
@@ -84,12 +101,13 @@ static NSString *const TGShaderSource =
 	}
 	for (int silhouette = 0; silhouette < 2; silhouette++)
 	{
-		for (int blend = 0; blend < 4; blend++)
+		for (int blend = 0; blend < (silhouette ? 4 : 8); blend++)
 		{
 			MTLRenderPipelineDescriptor *p = [MTLRenderPipelineDescriptor new];
 			p.vertexFunction = [_library newFunctionWithName:@"spriteVertex"];
 			p.fragmentFunction =
-				[_library newFunctionWithName:silhouette ? @"silhouetteFragment" : @"spriteFragment"];
+				[_library newFunctionWithName:silhouette ? @"silhouetteFragment"
+					: blend == 4 ? @"lightFragment" : blend == 5 ? @"litFragment" : @"spriteFragment"];
 			MTLRenderPipelineColorAttachmentDescriptor *a = p.colorAttachments[0];
 			a.pixelFormat = MTLPixelFormatBGRA8Unorm;
 			a.blendingEnabled = YES;
@@ -101,6 +119,11 @@ static NSString *const TGShaderSource =
 			a.sourceAlphaBlendFactor = (blend == 2) ? MTLBlendFactorDestinationAlpha : MTLBlendFactorOne;
 			a.destinationAlphaBlendFactor =
 				(blend == 1) ? MTLBlendFactorOne : MTLBlendFactorOneMinusSourceAlpha;
+			if (blend == 7) a.writeMask = MTLColorWriteMaskAlpha;
+			if (blend == 6) {
+				a.sourceRGBBlendFactor = MTLBlendFactorZero;
+				a.sourceAlphaBlendFactor = MTLBlendFactorZero;
+			}
 			_sprites[silhouette][blend] = [_device newRenderPipelineStateWithDescriptor:p error:&error];
 			if (!_sprites[silhouette][blend])
 			{
@@ -152,7 +175,7 @@ static NSString *const TGShaderSource =
 }
 - (id<MTLRenderPipelineState>)spritePipelineWithBlend:(NSInteger)blend silhouette:(BOOL)silhouette
 {
-	return _sprites[silhouette ? 1 : 0][(blend >= 0 && blend <= 3) ? blend : 0];
+	return _sprites[silhouette ? 1 : 0][(blend >= 0 && blend < (silhouette ? 4 : 8)) ? blend : 0];
 }
 - (id<MTLRenderPipelineState>)effectPipeline:(NSInteger)mode
 {
