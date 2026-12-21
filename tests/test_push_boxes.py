@@ -37,6 +37,20 @@ cases = """
   a.x = 0;
   STEP
   assert(CLOSE(b.x,45) && CLOSE(a.x,0));
+  // Oblique contact with a 1:3 mass ratio. The lighter box moves
+  // three times as far and the tangential velocity stays unchanged.
+  a.mass = 1; b.mass = 3;
+  a.angle = b.angle = .7853981634f;
+  a.x = a.y = 0; b.x = b.y = 19.091883f;
+  a.velocityX = 80; a.velocityY = 40; b.velocityX = b.velocityY = 0;
+  STEP
+  assert(CLOSE(a.x,-2.12132f) && CLOSE(b.x,19.79899f));
+  assert(CLOSE(a.velocityX,-10) && CLOSE(a.velocityY,-50) && CLOSE(b.velocityX,30) && CLOSE(b.velocityY,30));
+  a.mass = b.mass = 1;
+  a.x = a.y = b.y = 0; b.x = 20;
+  b.obbHitbox = NO; b.circleHitbox = YES;
+  STEP
+  assert(CLOSE(b.x-a.x,20));
   a.obbHitbox = b.obbHitbox = NO;
   a.circleHitbox = b.circleHitbox = YES;
   b.x = 29;
@@ -133,7 +147,7 @@ def run():
         (root/'Push.java').write_text(java.replace('METHODS',methods).replace('CASES',checks))
         subprocess.run(['javac','Push.java'],cwd=root,check=True)
         subprocess.run(['java','-ea','Push'],cwd=root,check=True)
-        print('Java: 7 push cases passed')
+        print('Java: 9 push cases passed')
         if platform.system() != 'Darwin':
             return
         methods = '\n'.join(method('ios/Classes/TGScene.m', sig) for sig in (
@@ -142,7 +156,7 @@ def run():
         (root/'Push.m').write_text(objc.replace('METHODS',methods).replace('CASES',checks))
         subprocess.run(['clang','-fobjc-arc','-framework','Foundation','Push.m','-o','push'],cwd=root,check=True)
         subprocess.run(['./push'],cwd=root,check=True)
-        print('Objective-C: 7 push cases passed')
+        print('Objective-C: 9 push cases passed')
 
 if __name__ == '__main__':
     run()
