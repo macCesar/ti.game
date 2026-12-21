@@ -1402,7 +1402,7 @@ also accepts later assignments, while Android does not expose a setter.
 | Sheet and touch | `sheet`: `null`; `frame`: `0`; no animations; `tileRepeat`: `false`; `draggable`, `pinchable`, `rotatable`: `false`; `touchEnabled`: `true` |
 | Motion | `velocityX`, `velocityY`, `gravity`, `gravityX`, `linearDamping`, `angularVelocity`, `thrust`, `wrapX`, `wrapShift`: `0`; `maxSpeed`: `500`; `wrapAround`, `wrapWorldX`: `false` |
 | Solids and collision | no groups; wall/ground flags: `false`; `wallSlideSpeed`: `0`; `restitution`: `0`; `impactThreshold`: `40`; `oneWay`: `false`; `carryRiders`: `true`; `solidMode`: `'block'`; hitbox scales: `1`; `hitboxShape`: `'rect'`; `swept`, `debug`: `false` |
-| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `wheelbase`: `0`; `maxSteeringAngle`: `30`; `maxLateralAcceleration`: `0`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0` |
+| Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `wheelbase`: `0`; `maxSteeringAngle`: `30`; `maxLateralAcceleration`: `0`; `wheelContacts`: `[]`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0` |
 | Idle and color | `idleAnimation`: `false`; `idleRotation`: `3`; `idleMovement`: `4`; `idleSpeed`: `1`; no tint or glow color; `glowBlur`: `0`; `glowOpacity`: `1`; `blend`: `'normal'` |
 
 #### Transform
@@ -1510,6 +1510,7 @@ device test as well.
 | `skidMarks` | Rear tires leave fading marks while drifting |
 | `skidThreshold` | Lateral px/s that counts as drifting; 0 = auto (20% of `maxSpeed`) |
 | `drifting` | true while lateral speed exceeds the threshold (read-only) |
+| `wheelContacts` | With `carMode` and a positive `wheelbase`, supply 16 numbers in groups of four (drive, brake, grip, drag) for front left, front right, rear left and rear right. Assign `[]` to clear. See [Racing Advanced](#racing-advanced) for a mixed surface |
 | `gearSpeeds` | Forward speed at redline for each simulated gear in px/s. An empty array disables the gauges |
 | `gear` | Simulated automatic gear (read-only). Reverse is -1, neutral is 0 and forward gears start at 1 |
 | `engineRpm` | Simulated engine speed in revolutions per minute (read-only). Both gauges read 0 with `carMode` off or no gears configured |
@@ -1538,7 +1539,8 @@ motion. Omitting the limit preserves both previous steering modes.
 
 For a tachometer or engine sound, supply a strictly increasing array of
 positive, finite numbers. Assign a new array to change it. The sprite
-copies the values and ignores invalid assignments.
+copies the values and ignores invalid assignments. The example uses the
+`ra_gear` format string from `example/i18n/en/strings.xml`.
 
 ```js
 var car = Game.createSprite({
@@ -1547,7 +1549,7 @@ var car = Game.createSprite({
 });
 gameView.add(car);
 gameView.every(100, function () {
-    gauge.text = 'Gear ' + car.gear + ' - ' + car.engineRpm + ' RPM';
+    gauge.text = String.format(L('ra_gear'), car.gear, car.engineRpm);
 });
 ```
 
