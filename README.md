@@ -308,6 +308,49 @@ on physical hardware. Controlled performance comparisons remain pending.
   `play('attack', { then: 'idle' })` chains natively — each queued name
   (a string or an array) plays as the previous non-looping animation
   finishes, no `animationcomplete` juggling in JS.
+- **Motion tracks** record a sprite after physics and replay a saved segment
+  on a separate visual sprite. Use this for a ghost or a timed path with
+  variable speed. Use `followPath` for a predefined path at constant speed.
+  Choose either a track or a comparison per scene. Both stop advancing when
+  the simulation pauses. Add both sprites to the scene first. Give the copy
+  no collisions, attachments, input or independent motion.
+  - `view.beginMotionTrack(source, capacity)` returns true on success.
+    The buffer holds 2 to 24,000 samples, including the initial pose.
+    `view.motionTrackTime()` returns elapsed simulation milliseconds since
+    recording began, or -1 without a track.
+  - `view.motionCrossing(x, y, dx, dy, radius, since)` returns the latest
+    forward crossing time in milliseconds at or after `since`, or -1.
+    The line passes through (x, y), perpendicular to the direction (dx, dy).
+    Only crossings within `radius` world pixels of the center count.
+  - `view.splitMotionTrack(time, keep)` interpolates the boundary and starts
+    the next segment there, preserving samples past the cut. With `keep`
+    set, it returns a Base64 string (TGM2) for the app to store. A discarded
+    or overflowed segment returns null. An invalid time leaves the track
+    alone and returns null. A valid split hides the previous copy.
+  - `view.playMotionTrack(copy, zOffset, data, duration)` replays the data
+    relative to the last split. Pass the rounded segment duration in ms.
+    Invalid data or a duration mismatch over 1 ms returns false. A successful
+    call returns true. The copy follows the recorded position, shortest
+    rotation and layer plus `zOffset`. Playback ends by hiding the copy.
+  - `view.endMotionTrack()` hides the copy and frees the recording.
+- **Motion comparison** (experimental, one take per scene). Call
+  `view.startMotionCapture(source, capacity)` on a sprite already in the
+  scene. The engine records the source after physics on each advancing
+  simulation step. Allocate 2–24,000 samples per pass. At the next lap
+  boundary call `view.playMotionCapture(copy, -1)` to finish the first
+  pass and play it once, one layer below the recorded sprite. Both calls
+  return a boolean. Supply a separate unattached, non-colliding visual
+  sprite with no driving, touch, animation or movement of its own.
+  Its appearance and opacity belong to the app. The source continues
+  moving independently. Position and shortest-arc rotation follow scene
+  time. The copy hides after the recording and pauses with the scene.
+  Call `view.endMotionCapture(false)` to release the buffers, or pass
+  `true` once at the end to export a diagnostic CSV. Pass 1 contains
+  recorded states. Pass 2 contains concurrent live and interpolated copy
+  states. Times are relative milliseconds, angles are clockwise degrees,
+  coordinates and velocities are world units and units per second.
+  Missing or overflowed takes return no trace. A take is continuous,
+  without seeks, teleports, event playback or persistence.
 - **Path following**: `sprite.followPath(points, { speed, loop, rotate,
   smoothing })` walks the sprite along the points (`{ x, y }` objects or
   `[x, y]` pairs) natively at `speed` px/s — enemy patrol routes and
