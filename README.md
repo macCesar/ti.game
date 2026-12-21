@@ -1162,7 +1162,7 @@ bar Up arrow on Android and an overlay button on Apple.
 | `platformer.js` | Platform solids, one-way platforms, rider carrying, `maxFallSpeed`, camera follow, multi-touch controls and gamepad buttons |
 | `volley.js` | Restitution, landing and a coarse AI timer |
 | `racing.js` | `carMode`, drift, skid marks, checkpoints and laps |
-| `racing-advanced.js` | Smooth follow camera, wheel or arrows, variable or digital throttle, surface grip, tire smoke, turbo, gears, RPM and bundled WAV sounds |
+| `racing-advanced.js` | Smooth follow camera, wheel profiles or arrows, variable or digital throttle, per-wheel grip and simulated suspension damage, tire smoke, turbo, gears, RPM and bundled WAV sounds |
 | `cards.js` | Dealing, a fanned hand, selection tweens and idle wobble |
 | `asteroids.js` | Thrust, angular velocity, wrapping, pooling, blend/flash effects and audio |
 | `topdown.js` | A small sprite-built map, `ySort`, eight-way input and a decision timer |
@@ -1233,10 +1233,15 @@ Run the Android launcher with `ti build -p android --sdk 13.4.1.GA` from
 `android/` (executes `example/app.js` on a device/emulator). For Apple, build
 the module and copy `example/` into a Classic Titanium app's `Resources/`,
 register the `iphone` module and add the indirect-input plist setting above
-when testing a mouse. Configurable Input is listed on Mac only; mobile devices
-show the 36 touch-ready demos. In a Classic host, put `example/i18n/` at
-the project root as `i18n/` for the English racing strings.
-The Android module runner uses the matching resources in `example/platform/`.
+when testing a mouse. Configurable Input is listed on Mac only. Mobile
+devices show the touch-ready examples in `example/app.js`.
+
+In a Classic host, place `example/i18n/` at the project root as `i18n/`
+so Titanium can resolve the English menu and demo strings. The Android
+module runner uses `example/platform/android/res/values/examples.xml`.
+Keep that resource in sync with `example/i18n/en/strings.xml`.
+Run the launcher layout check with
+`node --test --test-name-pattern='all launcher demos' tests/example-layout/layout.test.js`.
 
 ### Racing Advanced
 
@@ -1256,8 +1261,7 @@ surface limits still apply. Turbo temporarily raises the selected limit by 45%.
 Try **Max 75%** with the arrows on Track 2 to practice the hairpins.
 
 Tap **Closer** for a tighter view, **Full track** to see the entire circuit
-and **Zoom in** to follow
-the car again. Switching views keeps your inputs, turbo and lap progress.
+and **Zoom in** to follow the car again. Switching views keeps your inputs, turbo and lap progress.
 The selected view stays active across resets and track changes.
 
 All three tracks start with the same follow view and fixed orientation. Native
