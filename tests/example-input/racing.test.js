@@ -60,7 +60,7 @@ function demo(example = '/racing-advanced', osname = 'android') {
 		view.rect = { width, height };
 		view.emit('resize', { width: width * 2, height: height * 2 });
 	}
-	// Racing reserves 130 dp below the track. Compare both at 1024 × 1024.
+	// Racing reserves 130 dp below the track. Use a 1024 × 1024 reference for its car tuning.
 	if (example === '/racing') resize(512, 642);
 	else resize(360, 680);
 	const car = children.find(n => n.carMode);
@@ -76,7 +76,11 @@ function demo(example = '/racing-advanced', osname = 'android') {
 test('Racing Advanced keeps Racing speed and controls with wider turns and faster slip recovery', () => {
 	const basic = demo('/racing');
 	const advanced = demo();
-	assert.ok(Math.hypot(advanced.car.x - basic.car.x, advanced.car.y - basic.car.y) < 1e-6);
+	const course = require('../../example/racing-circuit');
+	assert.deepEqual([advanced.car.x, advanced.car.y], [course.startX, course.startY]);
+	assert.ok(basic.children.some(n => n.sheet?.image === 'assets/track.png'));
+	assert.ok(!advanced.children.some(n => n.sheet?.image === 'assets/track.png'));
+	assert.ok(advanced.get('ra_lap 1 0 9'));
 	for (const key of ['width', 'height', 'wheelbase',
 		'enginePower', 'maxSpeed', 'drag', 'skidMarks']) {
 		assert.equal(advanced.car[key], basic.car[key], key);
@@ -235,13 +239,14 @@ test('only the perimeter is solid and driving stays active at all four grass edg
 	const { car, tick, get, children, view } = demo();
 	const walls = children.filter(n => car.solidWith.includes(n.collisionGroup));
 	const blocked = (x, y) => walls.some(w => Math.abs(x - w.x) <= w.width / 2 && Math.abs(y - w.y) <= w.height / 2);
+	const size = require('../../example/racing-circuit').size;
 	const halfCar = car.width * car.hitboxScale / 2;
-	for (const edge of [0, 1024]) {
-		for (const along of [0, 512, 1024]) {
+	for (const edge of [0, size]) {
+		for (const along of [0, size / 2, size]) {
 			assert.ok(blocked(edge, along) && blocked(along, edge));
 		}
 		const contact = edge === 0 ? halfCar + 1 : edge - halfCar - 1;
-		for (const [x, y] of [[contact, 512], [512, contact]]) {
+		for (const [x, y] of [[contact, size / 2], [size / 2, contact]]) {
 			assert.ok(!blocked(x, y));
 			get('ra_gas').emit('touchstart');
 			tick(x, y);
@@ -255,11 +260,11 @@ test('only the perimeter is solid and driving stays active at all four grass edg
 			assert.deepEqual([car.throttle, car.steering], [-1, -1]);
 			get('ra_brake').emit('touchend');
 			get('ra_left').emit('touchend');
-			tick(400, 828);
+			tick(680, 1816);
 			assert.ok(get('ra_asphalt'));
 		}
 	}
-	assert.ok(!blocked(512, 512));
+	assert.ok(!blocked(size / 2, size / 2));
 });
 
 test('native follow leaves room for corrections and frames the car between fixed controls', () => {
@@ -268,7 +273,7 @@ test('native follow leaves room for corrections and frames the car between fixed
 	for (const track of ['ra_track_one', 'ra_track_two']) {
 		get(track).emit('click');
 		const map = children.find(n => n.sheet && n.sheet.image ===
-			(track === 'ra_track_one' ? 'assets/track.png' : 'assets/racing-circuit.png'));
+			(track === 'ra_track_one' ? 'assets/racing-circuit.png' : 'assets/racing-sweeping.png'));
 		assert.equal(verge.x, map.x);
 		assert.equal(verge.y, map.y);
 		assert.ok(verge.width > map.width);
@@ -297,13 +302,14 @@ test('native follow leaves room for corrections and frames the car between fixed
 	assert.equal(view.followTarget, null);
 });
 
-test('full track and zoom preserve an active run and fit all three maps after resizing', () => {
+test('full track and zoom preserve an active run and fit both maps after resizing', () => {
 	const { view, get, car, tick, resize, children } = demo();
 	get('ra_gas').emit('touchstart');
 	get('ra_left').emit('touchstart');
 	get('ra_turbo').emit('click');
 	car.velocityX = 710;
-	tick(850, 500);
+	tick(1816, 1480);
+	tick(1816, 1440);
 	const driving = () => [car.x, car.y, car.velocityX, car.steering, car.throttle, car.maxSpeed];
 	const before = driving();
 	const scale = view.cameraScale;
@@ -314,16 +320,16 @@ test('full track and zoom preserve an active run and fit all three maps after re
 	get('ra_full_track').emit('click');
 	assert.equal(view.followTarget, null);
 	const stationary = [view.cameraX, view.cameraY];
-	tick(840, 470);
+	tick(1816, 1420);
 	assert.deepEqual([view.cameraX, view.cameraY], stationary);
 	get('ra_zoom_in').emit('click');
-	assert.deepEqual(driving(), [840, 470, ...before.slice(2)]);
-	assert.ok(get('ra_lap 1 1 5'));
+	assert.deepEqual(driving(), [1816, 1420, ...before.slice(2)]);
+	assert.ok(get('ra_lap 1 1 9'));
 	assert.equal(view.followTarget, car);
 	assert.equal(view.cameraX + view.rect.width, car.x);
 	get('ra_close_view').emit('click');
 	get('ra_full_track').emit('click');
-	for (const [tab, image] of [['one', 'track'], ['two', 'racing-circuit'], ['three', 'racing-sweeping']]) {
+	for (const [tab, image] of [['one', 'racing-circuit'], ['two', 'racing-sweeping']]) {
 		get('ra_track_' + tab).emit('click');
 		get('ra_reset').emit('click');
 		const map = children.find(n => n.sheet && n.sheet.image === 'assets/' + image + '.png');
@@ -351,22 +357,23 @@ test('switching tracks resets the run but keeps inputs, physics and a single tim
 	get('ra_wheel').emit('click');
 	get('ra_pedal').emit('click');
 	get('ra_turbo').emit('click');
-	tick(850, 500);
-	assert.ok(get('ra_lap 1 1 5'));
+	tick(1816, 1480);
+	tick(1816, 1440);
+	assert.ok(get('ra_lap 1 1 9'));
 	get('ra_track_two').emit('click');
-	assert.ok(get('ra_lap 1 0 9') && get('ra_turbo') && get('ra_arrows') && get('ra_buttons'));
+	assert.ok(get('ra_lap 1 0 6') && get('ra_turbo') && get('ra_arrows') && get('ra_buttons'));
 	assert.deepEqual(tuning(), original);
 	assert.equal(view.cameraScale, initial[2]);
 	const start = [car.x, car.y];
-	const map = children.find(n => n.sheet && n.sheet.image === 'assets/racing-circuit.png');
-	assert.equal(map.width, 2048);
+	const map = children.find(n => n.sheet && n.sheet.image === 'assets/racing-sweeping.png');
+	assert.equal(map.width, 4096);
 	assert.equal(view.cameraX + view.rect.width, car.x);
 	const walls = children.filter(n => car.solidWith.includes(n.collisionGroup));
-	for (const d of [-1024, 1024]) {
+	for (const d of [-2048, 2048]) {
 		assert.ok(walls.some(w => Math.abs(w.x - map.x - d) < w.width / 2 && w.y === map.y));
 		assert.ok(walls.some(w => Math.abs(w.y - map.y - d) < w.height / 2 && w.x === map.x));
 	}
-	tick(map.x + 48, map.y - 874);
+	tick(map.x + 352, map.y - 1808);
 	assert.ok(get('ra_gravel'));
 	get('ra_track_two').emit('click');
 	assert.ok(get('ra_gravel'), 'the active tab must not restart the run');
@@ -381,10 +388,9 @@ test('switching tracks resets the run but keeps inputs, physics and a single tim
 	assert.deepEqual(tuning(), original);
 });
 
-test('Track 2 centerline stays within the steering range at low speed', () => {
-	const { car, get } = demo();
+test('Track 1 centerline stays within the steering range at low speed', () => {
+	const { car } = demo();
 	const { line } = require('../../example/racing-circuit');
-	get('ra_track_two').emit('click');
 	const minRadius = car.wheelbase / Math.tan(car.maxSteeringAngle * Math.PI / 180);
 	// Recover each arc radius from three samples. Tangent arcs share endpoints.
 	for (let i = 0; i < line.length; i++) {
@@ -399,10 +405,10 @@ test('Track 2 centerline stays within the steering range at low speed', () => {
 	}
 });
 
-test('Track 3 has room to turn at top speed, detects gravel and counts one lap through the esses', () => {
+test('Track 2 has room to turn at top speed, detects gravel and counts one lap through the esses', () => {
 	const { car, tick, get } = demo();
 	const course = require('../../example/racing-circuit').sweeping;
-	get('ra_track_three').emit('click');
+	get('ra_track_two').emit('click');
 	const origin = car.x - course.startX;
 	const drive = (x, y) => tick(origin + x, origin + y);
 	const minimum = car.maxSpeed ** 2 / car.maxLateralAcceleration;
@@ -433,10 +439,9 @@ test('Track 3 has room to turn at top speed, detects gravel and counts one lap t
 	assert.ok(get('ra_lap 2 0 6'));
 });
 
-test('Track 2 follows the rendered line, rejects shortcuts and scores one forward lap', () => {
+test('Track 1 follows the rendered line, rejects shortcuts and scores one forward lap', () => {
 	const { car, tick, get } = demo();
 	const course = require('../../example/racing-circuit');
-	get('ra_track_two').emit('click');
 	const origin = car.x - course.startX;
 	const drive = (x, y) => tick(origin + x, origin + y);
 	drive(1816, 1480);
@@ -468,12 +473,10 @@ test('Track 2 follows the rendered line, rejects shortcuts and scores one forwar
 	assert.ok(get('ra_lap 2 0 9'));
 });
 
-test('Track 2 accepts curb crossings, keeps earned gates and lets a driver recover a missed gate', () => {
+test('Track 1 accepts curb crossings, keeps earned gates and lets a driver recover a missed gate', () => {
 	const { car, tick, get, children, sounds } = demo();
 	const course = require('../../example/racing-circuit');
 	const visible = () => children.filter(n => n.sheet?.image === 'assets/racing-gate.png' && n.visible);
-	assert.equal(visible().length, 5);
-	get('ra_track_two').emit('click');
 	const origin = car.x - course.startX;
 	const drive = (x, y) => tick(origin + x, origin + y);
 	assert.equal(visible().length, 9);
@@ -504,7 +507,7 @@ test('Track 2 accepts curb crossings, keeps earned gates and lets a driver recov
 	assert.ok(get('ra_lap 2 0 9') && get('ra_grass'));
 	assert.equal(sounds.lap.plays, 1);
 	assert.equal(visible()[0].frame, 1);
-	get('ra_track_three').emit('click');
+	get('ra_track_two').emit('click');
 	assert.equal(visible().length, 6);
 	assert.ok(get('ra_lap 1 0 6'));
 });
@@ -515,7 +518,8 @@ test('speed limit cycles while racing and survives resets, camera and track chan
 	get('ra_gas').emit('touchstart');
 	get('ra_left').emit('touchstart');
 	car.velocityX = 480;
-	tick(850, 500);
+	tick(1816, 1480);
+	tick(1816, 1440);
 	const driving = () => [car.x, car.y, car.velocityX, car.throttle, car.steering,
 		car.maxSteeringAngle, car.maxLateralAcceleration, car.grip, car.enginePower, car.skidThreshold];
 	const before = driving();
@@ -526,9 +530,9 @@ test('speed limit cycles while racing and survives resets, camera and track chan
 		assert.equal(selector.text, 'ra_speed_limit ' + percent);
 		assert.equal(car.maxSpeed, full * (percent / 100));
 		assert.deepEqual(driving(), before);
-		assert.ok(get('ra_lap 1 1 5'));
+		assert.ok(get('ra_lap 1 1 9'));
 	}
-	for (const action of ['ra_close_view', 'ra_full_track', 'ra_reset', 'ra_track_two', 'ra_track_three', 'ra_zoom_in']) {
+	for (const action of ['ra_close_view', 'ra_full_track', 'ra_reset', 'ra_track_two', 'ra_track_one', 'ra_zoom_in']) {
 		get(action).emit('click');
 		assert.equal(car.maxSpeed, full * 0.95);
 	}
@@ -548,15 +552,15 @@ test('speed limit respects lower surface speeds and returns after turbo', () => 
 	assert.equal(car.maxSpeed, full * 0.9 * 1.45);
 	for (let i = 0; i < 30; i++) tick();
 	assert.equal(car.maxSpeed, full * 0.9);
-	tick(500, 110);
+	tick(1100, 150);
 	assert.equal(car.maxSpeed, full * 0.73);
 	selector.emit('click');
 	assert.equal(car.maxSpeed, full * 0.73);
 	for (let i = 0; i < 3; i++) selector.emit('click');
 	assert.equal(car.maxSpeed, full * 0.70);
-	tick(512, 512);
+	tick(1220, 500);
 	assert.ok(Math.abs(car.maxSpeed - full * 0.52) < 1e-6);
-	tick(500, 800);
+	tick(1100, 1816);
 	assert.equal(car.maxSpeed, full * 0.70);
 });
 
@@ -579,7 +583,7 @@ test('turbo expires or ends on gravel, grass blends, reset and close clean up', 
 	assert.equal(car.enginePower, enginePower);
 	for (let i = 0; i < 100; i++) tick();
 	get('ra_turbo').emit('click');
-	tick(500, 110);
+	tick(1100, 150);
 	assert.equal(car.skidMarks, false);
 	assert.ok(car.maxSpeed < maxSpeed && car.maxSpeed > maxSpeed * 0.52);
 	assert.equal(car.enginePower, enginePower);
@@ -587,19 +591,19 @@ test('turbo expires or ends on gravel, grass blends, reset and close clean up', 
 	const mean = k => [0, 4, 8, 12].reduce((sum, offset) => sum + car.wheelContacts[offset + k], 0) / 4;
 	assert.ok(car.grip * mean(2) < grip && mean(3) > drag);
 	assert.ok(smoke.every(e => e.rate === 0));
-	tick(500, 355);
+	tick(1100, 387);
 	const halfway = car.maxLateralAcceleration;
-	tick(500, 385);
+	tick(1100, 417);
 	assert.ok(car.maxSpeed > maxSpeed * 0.7 && car.maxSpeed < maxSpeed * 0.8);
 	assert.ok(mean(3) > drag && mean(3) < 1.5);
 	const grassGrip = mean(2);
-	tick(500, 500);
+	tick(1220, 500);
 	assert.equal(car.skidMarks, false);
 	assert.ok(car.maxLateralAcceleration < halfway && halfway < maxLateralAcceleration);
 	assert.ok(mean(2) <= grassGrip);
 	assert.equal(mean(3), 1.5);
 	assert.ok(Math.abs(car.maxSpeed / maxSpeed - 0.52) < 1e-6);
-	tick(500, 800);
+	tick(1100, 1816);
 	assert.equal(car.skidMarks, true);
 	assert.equal(car.skidThreshold, threshold);
 	assert.deepEqual([car.maxSpeed, car.enginePower, car.maxLateralAcceleration, car.grip, car.drag],
@@ -615,21 +619,21 @@ test('turbo expires or ends on gravel, grass blends, reset and close clean up', 
 	assert.equal(app.listenerCount('resume'), 0);
 });
 
-test('only ordered counterclockwise gates award a lap', () => {
-	const { tick, get, sounds } = demo();
-	tick(620, 820);
-	tick(400, 820);
-	assert.ok(get('ra_lap 1 0 5'));
-	tick(840, 500);
-	tick(820, 180);
-	tick(700, 180);
-	tick(480, 180);
-	tick(268, 180);
-	tick(180, 550);
-	tick(400, 820);
-	tick(560, 820);
-	assert.ok(get('ra_lap 2 0 5'));
-	assert.equal(sounds.lap.plays, 1);
+test('both advanced tracks start at their first gate and reject an early finish', () => {
+	const { car, get, children, tick, sounds } = demo();
+	const circuit = require('../../example/racing-circuit');
+	const tabs = children.filter(n => /^ra_track_/.test(n.text));
+	assert.deepEqual(tabs.map(n => n.text), ['ra_track_one', 'ra_track_two']);
+	for (const [index, course] of [circuit, circuit.sweeping].entries()) {
+		tabs[index].emit('click');
+		const marker = children.find(n => n.sheet?.image === 'assets/racing-gate.png' && n.frame === 1 && n.visible);
+		const origin = car.x - course.startX;
+		assert.equal(car.y - origin, course.startY);
+		assert.deepEqual([marker.x - origin, marker.y - origin], [course.checkpoints[0].x, course.checkpoints[0].y]);
+		tick(origin + course.finishX + 20, car.y);
+		assert.ok(get('ra_lap 1 0 ' + course.checkpoints.length));
+		assert.equal(sounds.lap.plays, 0);
+	}
 });
 
 test('engine stays silent at rest and fades in and out with motion in either direction', () => {
@@ -694,9 +698,9 @@ test('bundled WAVs follow RPM, slip and terrain without stacking loops', () => {
 	tick();
 	assert.deepEqual(active(), ['cruise', 'rev', 'skid']);
 	car.engineRpm = 7500;
-	tick(500, 110);
+	tick(1100, 150);
 	assert.deepEqual(active(), ['gravel', 'rev']);
-	tick(512, 512);
+	tick(1220, 500);
 	assert.deepEqual(active(), ['grass', 'rev']);
 	app.emit('pause');
 	tick();
@@ -748,7 +752,7 @@ test('a center grip slides horizontally and hands off to a circular turn on eith
 
 test('the contact patch follows the car axes and suspension loss only reduces lateral traction', () => {
 	const { car, tick, get } = demo();
-	tick(500, 150);
+	tick(1100, 206);
 	const loose = () => [0, 4, 8, 12].map(k => car.wheelContacts[k] < 1);
 	assert.deepEqual(loose(), [true, false, true, false]);
 	const previous = car.wheelContacts;
@@ -760,7 +764,7 @@ test('the contact patch follows the car axes and suspension loss only reduces la
 	const healthy = car.wheelContacts;
 	get('ra_suspension').emit('click');
 	healthy.forEach((value, i) => assert.equal(car.wheelContacts[i], i % 4 === 2 ? value * 0.64 : value));
-	tick(500, 800);
+	tick(1100, 1816);
 	assert.equal(car.wheelContacts[2], 0.64);
 	get('ra_reset').emit('click');
 	assert.equal(car.wheelContacts[2], 1);

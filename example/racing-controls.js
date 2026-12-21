@@ -29,8 +29,7 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 	road.addEventListener('click', toggleSuspension);
 	var warning = label(L('ra_missed_gate'), gold, '#101a2c');
 	warning.touchEnabled = warning.visible = false;
-	var tracks = [label(L('ra_track_one'), '#101a2c', aqua), label(L('ra_track_two'), '#ffffff', blue),
-		label(L('ra_track_three'), '#ffffff', blue)];
+	var tracks = [label(L('ra_track_one'), '#101a2c', aqua), label(L('ra_track_two'), '#ffffff', blue)];
 	tracks.forEach(function (button, index) {
 		button.addEventListener('click', function () {
 			selectTrack(index + 1);
@@ -261,8 +260,8 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 			cursor += width;
 		});
 		cursor = start;
-		tracks.concat(camera, limit).forEach(function (item, i) {
-			var width = hudWidth * (i < tracks.length ? 0.18 : 0.23);
+		tracks.concat(camera, limit).forEach(function (item, i, buttons) {
+			var width = hudWidth / buttons.length;
 			item.font = font;
 			box(item, cursor + width / 2, top + 50, width - 5, 40);
 			cursor += width;

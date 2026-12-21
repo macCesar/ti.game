@@ -26,7 +26,7 @@ function gate(x, y, rotation) {
 	return { x: x, y: y, rotation: rotation };
 }
 
-// Track 3. Two opposite arcs offset the road by 300 px, then the
+// Track 2. Two opposite arcs offset the road by 300 px, then the
 // mirrored pair returns it to the original heading and alignment.
 var bend = Math.acos(0.8);
 arc(sweeping, 2700, 2796, 900, pi / 2, 0);
