@@ -277,7 +277,13 @@ keep a single native game loop instead of accumulating GL/render threads. Your
 app should still clear its own JavaScript timers and close unrelated resources
 when appropriate; no special cleanup is required for the `GameView` renderer.
 
-**iOS Simulator.** The Metal port preserves the previous 1x logical drawable policy for comparison. Real iPhone and iPad builds keep their native screen scale. Simulator performance does not establish physical-device performance; controlled comparisons remain pending.
+**iOS Simulator.** The Metal view uses the window’s screen scale on the
+simulator, iPhone and iPad. A 400 × 200 point game view on a 3× display
+has a 1200 × 600 pixel drawable. Use the rendered surface dimensions for
+camera framing and keep touch coordinates in the same space. Older builds
+inherited a 1× simulator limit from OpenGL ES and enlarged that image.
+Check the installed binary before comparing screenshots. Measure performance
+on physical hardware. Controlled performance comparisons remain pending.
 
 ## Building blocks
 
