@@ -87,6 +87,20 @@ test('Plinko has a continuous chip-sized gap through every staggered peg row',()
  }
 });
 
+test('Angled impacts replays the same launch against two different masses',()=>{
+ const {view,objects}=fixture('push-boxes');
+ const first=view.children.slice();
+ assert.deepEqual(first.map(s=>s.mass),[1,1,1,3]);
+ assert.ok(first[0].velocityX>0 && first[0].velocityX===first[2].velocityX);
+ assert.ok(first.every(s=>s.solidMode==='push' && s.hitboxShape==='rotatedRect' &&
+  s.solidWith.includes(s.collisionGroup)));
+ view.removeAllSprites=()=>{view.children.length=0;};
+ first[0].x=-100;
+ objects.find(s=>s.title==='push_again').emit('click');
+ assert.equal(view.children.length,4);
+ assert.ok(view.children[0].x>0);
+});
+
 test('all sixteen Pool balls start within the vertical felt, with cue below rack',()=>{
  const f=fixture('pool');const {width:W,height:H}=f.surface;
  const balls=f.objects.filter(item=>item.collisionGroup==='ball');assert.equal(balls.length,16);
@@ -120,6 +134,18 @@ test('all launcher demos use the full canvas except the portrait Pool table',()=
    }
   }
   assert.equal(Boolean(f.stage),name==='pool',`${name}: only Pool needs a portrait stage`);
+ }
+});
+
+test('Display scale places the target in surface pixels after taps and resizes',()=>{
+ for(const density of [1,2,3]){
+  const {view}=fixture('display-scale',density,400,200);
+  const [pattern,horizontal,vertical]=view.children;
+  assert.deepEqual([pattern.width,pattern.height],[400*density,200*density]);
+  view.emit('tap',{x:221.3,y:86.8});
+  for(const line of [horizontal,vertical])assert.deepEqual([line.x,line.y],[221,87]);
+  view.emit('resize',{width:900,height:1800});
+  assert.deepEqual([horizontal.x,vertical.y],[450,900]);
  }
 });
 
@@ -161,6 +187,26 @@ test('Maze leaves room for both HUD labels above and below its tiles',()=>{
   assert.ok(title.y-title.scale*8>0);
   assert.ok(score.y+score.scale*8<f.surface.height);
  }
+});
+
+test('Sprite lighting keeps the deck between lights and respects lights off during resize',()=>{
+ const {view,objects}=fixture('lighting');
+ const byBlend=mode=>view.children.find(s=>s.blend===mode);
+ const upper=byBlend('lightAccent'),lower=byBlend('light'),deck=byBlend('litCover');
+ assert.ok(lower.zIndex<deck.zIndex && deck.zIndex<upper.zIndex);
+ let target;
+ upper.animate=e=>{target=e;};
+ view.emit('tap',{x:45,y:87});
+ assert.deepEqual([target.x,target.y],[45,87]);
+ const toggle=objects.find(s=>s.title==='light_off');
+ toggle.emit('click');
+ assert.ok(!upper.visible && !lower.visible);
+ view.removeAllSprites=()=>{view.children.length=0;};
+ view.emit('resize',{width:860,height:540});
+ assert.equal(view.children.length,6);
+ assert.ok(!byBlend('light').visible && !byBlend('lightAccent').visible);
+ toggle.emit('click');
+ assert.ok(byBlend('light').visible && byBlend('lightAccent').visible);
 });
 
 test('foreground art fits its vertical space in wide windows',()=>{
@@ -212,6 +258,47 @@ test('Bingo Drum preserves ball, launcher and impulse proportions across viewpor
   ball.emit('collision',{group:'drum-launcher'});
   assert.equal(ball.velocityY,kicked,'a sustained contact must not repeatedly add impulses');
  }
+});
+
+test('Motion replay switches modes, discards stale timers and reuses the saved segment',()=>{
+ const {view,objects,timers,windows}=fixture('motion-replay');
+ const control=title=>objects.find(s=>s.title===title);
+ const [,source,ghost]=view.children;
+ let played=0,compared=0,exported=0;
+ view.beginMotionTrack=s=>s===source;
+ view.motionCrossing=()=>1450;
+ view.motionTrackTime=()=>4000.3;
+ view.splitMotionTrack=(time,keep)=>time===4000.3 && keep ? 'saved' : null;
+ view.playMotionTrack=(s,z,data,duration)=>{
+  assert.deepEqual([s===ghost,z,data,duration],[true,-1,'saved',4000]);
+  played++;
+  return true;
+ };
+ view.startMotionCapture=s=>s===source;
+ view.playMotionCapture=s=>{compared++;return s===ghost;};
+ view.endMotionCapture=save=>{if(save){exported++;return 'header\npose\n';}};
+ control('motion_track').emit('click');
+ timers.shift()();
+ assert.equal(played,1);
+ timers.shift()();
+ assert.equal(control('motion_play').enabled,true);
+ control('motion_play').emit('click');
+ assert.equal(played,2);
+ control('motion_compare').emit('click');
+ timers.shift()(); // cancelled completion of replay
+ timers.shift()();
+ assert.equal(compared,1);
+ timers.shift()();
+ assert.equal(exported,1);
+ control('motion_track').emit('click');
+ view.emit('resize',{width:640,height:960});
+ timers.shift()();
+ assert.equal(played,2);
+ assert.equal(control('motion_play').enabled,false);
+ control('motion_compare').emit('click');
+ windows[0].emit('close');
+ timers.shift()();
+ assert.equal(compared,1);
 });
 
 test('Path ship and Raycast actors fit a short wide canvas',()=>{
