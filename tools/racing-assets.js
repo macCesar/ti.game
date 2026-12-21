@@ -147,4 +147,4 @@ render('racing-verge', 1024, 1024, verge);
 // The module runner needs the English strings in Android's default resources.
 const dir = path.join(root, 'platform/android/res/values');
 fs.mkdirSync(dir, { recursive: true });
-fs.copyFileSync(path.join(root, 'i18n/en/strings.xml'), path.join(dir, 'racing.xml'));
+fs.copyFileSync(path.join(root, 'i18n/en/strings.xml'), path.join(dir, 'examples.xml'));

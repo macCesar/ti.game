@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <resources>
+	<string name="demo_camera">Camera</string>
+	<string name="demo_hitbox">Hitbox</string>
+	<string name="demo_particles">Particles</string>
+	<string name="demo_racing">Racing</string>
 	<string name="ra_title">Racing Advanced</string>
 	<string name="ra_track_one">Track 1</string>
 	<string name="ra_track_two">Track 2</string>
@@ -34,4 +38,5 @@
 	<string name="ra_steer">%d°</string>
 	<string name="ra_left">Turn left</string>
 	<string name="ra_right">Turn right</string>
+	<string name="demo_text">Text</string>
 </resources>
