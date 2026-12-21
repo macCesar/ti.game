@@ -50,7 +50,7 @@ Android/iOS contract and calls out the few platform differences.
   for camera-proof HUDs
 - Sprite attachment (`attachTo`) — pin any sprite to another with an
   offset, tracked natively every frame (name tags, health bars, turrets)
-- 35 example demos in `example/`, each focused on a runnable feature set
+- 37 example demos in `example/`, each focused on a runnable feature set
 
 New to the module? `tutorial.md` walks through your first scene
 step by step — sprite, animation, tap-to-move.
@@ -1007,8 +1007,11 @@ reads its simulation clock. `particles.js` and `camera.js` enable the HUD.
 
 ## Learn from the examples
 
-`example/app.js` is a launcher; each demo is a self-contained file showing
-a feature set — find the one closest to your game and start there. Shared helpers provide the back control (`example/backnav.js`), optional native action shortcuts (`example/keyboard.js`) and Pool's portrait layout (`example/pool-viewport.js`). Back uses the action bar Up arrow on Android and an overlay button on Apple:
+`example/app.js` launches the demos. Find the feature set closest to your game
+and start with its entry file. Shared helpers provide the back control
+(`example/backnav.js`), optional native action shortcuts (`example/keyboard.js`)
+and Pool's portrait layout (`example/pool-viewport.js`). Back uses the action
+bar Up arrow on Android and an overlay button on Apple.
 
 | Demo | Shows |
 |---|---|
@@ -1019,6 +1022,7 @@ a feature set — find the one closest to your game and start there. Shared help
 | `platformer.js` | Platform solids, one-way platforms, rider carrying, `maxFallSpeed`, camera follow, multi-touch controls and gamepad buttons |
 | `volley.js` | Restitution, landing and a coarse AI timer |
 | `racing.js` | `carMode`, drift, skid marks, checkpoints and laps |
+| `racing-advanced.js` | Smooth follow camera, wheel or arrows, variable or digital throttle, surface grip, tire smoke, turbo, gears, RPM and bundled WAV sounds |
 | `cards.js` | Dealing, a fanned hand, selection tweens and idle wobble |
 | `asteroids.js` | Thrust, angular velocity, wrapping, pooling, blend/flash effects and audio |
 | `topdown.js` | A small sprite-built map, `ySort`, eight-way input and a decision timer |
@@ -1086,7 +1090,105 @@ Run the Android launcher with `ti build -p android --sdk 13.4.1.GA` from
 the module and copy `example/` into a Classic Titanium app's `Resources/`,
 register the `iphone` module and add the indirect-input plist setting above
 when testing a mouse. Configurable Input is listed on Mac only; mobile devices
-show the 34 touch-ready demos.
+show the 36 touch-ready demos. In a Classic host, put `example/i18n/` at
+the project root as `i18n/` for the English racing strings.
+The Android module runner uses the matching resources in `example/platform/`.
+
+### Racing Advanced
+
+Start with the same arrows, GAS and BRK as Racing. On the 1024 × 1024 oval,
+both demos share engine power, default top speed and wheelbase on asphalt
+without turbo. Racing Advanced uses `grip: 5` to reduce sideways slip and
+`maxLateralAcceleration: 1680` for wider turns at high speed.
+Switch to **Wheel** or **Pedal** independently to compare inputs. Selecting a different track
+starts a fresh run and keeps the controls you chose. All three tracks use the
+same car and default top speed of 819.2 world pixels per second at any zoom.
+
+Tap **Max 100%** to cycle through 87%, 80%, 75%, 64% and back to 100%.
+The percentage limits top speed independently of throttle. It takes effect
+during the run and stays selected across resets and track changes until
+you close the demo. Engine power, steering and grip stay the same. Lower
+surface limits still apply. Turbo temporarily raises the selected limit by 45%.
+Try **Max 75%** with the arrows on Track 2 to practice the hairpins.
+
+Tap **Full track** to see the entire circuit and **Zoom in** to follow
+the car again. Switching views keeps your inputs, turbo and lap progress.
+The selected view stays active across resets and track changes.
+
+All three tracks start with the same close view and fixed orientation. Native
+`follow` margins let the car move near the center of the play area.
+The camera eases into turns and looks ahead in the direction of travel.
+Resetting or switching tracks frames the starting line immediately.
+
+Drag around the wheel to steer up to 120° per side. The front wheels turn
+linearly up to 18° per side. The arrows apply the full 18° immediately.
+The rim and angle readout turn cyan while the wheel has touch contact.
+Dragging along the rim turns the wheel one degree per degree of finger
+travel. Short arcs inside the hub turn it more gently. Swiping straight
+through the center holds the angle and resumes tracking on the far side.
+Lifting your finger or cancelling the touch centers the wheel.
+Slide the pedal up for gas or down to brake and
+reverse. Lift to release either control. **Arrows** and **Buttons** restore
+the digital controls. See `example/racing-controls.js`.
+
+Start to the right. Follow the cyan arrows through each checkpoint in order,
+then cross the checkered finish line from left to right. White arrows mark
+future checkpoints and green checks mark completed ones. The lap counter
+shows how many checkpoints you have passed on the current lap.
+
+Passing a later checkpoint first leaves the missing one highlighted.
+Use **Full track** to find it, then drive through it in the indicated
+direction. You keep the checkpoints already earned. Each checkpoint and
+the finish line allow half a car width beyond the edge of the road.
+
+- **Track 1** is the original oval. Pass the right checkpoint, three across
+  the top and one on the left (five in total).
+- **Track 2** is a 2048 × 2048 circuit. Follow the arrows through
+  the S-bends on the right, the top straight and the two opposing hairpins.
+  Nine checkpoints cover the S-bends, the top straight, the hairpins,
+  the westbound straight after the second hairpin and the final turn.
+  The broad bottom turn leads back to the finish. The artwork and grass tests
+  share the centerline in `example/racing-circuit.js`. At low speed, the
+  tightest turns (226 px radius) need about 16° of front wheel angle,
+  or 107° on the steering wheel. Slow down before entering the hairpins.
+- **Track 3** is a 4096 × 4096 circuit with longer straights and sweeping
+  bends. Follow the right-hand S, cross the top straight, then take the
+  left-side offset into the final bend. Six checkpoints cover these sections.
+  The 360 px wide road has centerline
+  radii of 650–900 px. At normal top speed the lateral acceleration limit
+  allows a radius of about 400 px on asphalt. Try short arrow presses or
+  small steering angles here. The pedal percentage shows throttle input,
+  while the speed readout shows actual motion in world pixels per second.
+
+Try the gravel strip on the top straight of any track, then take the
+asphalt beside it. The demo changes grip,
+drag, top speed and the lateral acceleration limit by surface. Grass slows
+the car progressively and reduces grip while preserving checkpoint progress.
+Over the first 90 px of grass, drag rises from 0.8 to 1.5 and the terrain
+speed limit falls to 52% of the car's full speed. The lower of the selected
+and terrain limits applies. Lateral grip changes over the first 30 px.
+Four invisible walls
+at the outer edge of the grass keep the car on the map. Steer along the
+edge or reverse back onto the track. **Reset** restarts the run.
+Turbo lasts 1.8 seconds on asphalt and recharges
+after six seconds above 30 px/s on asphalt.
+
+On asphalt, the rear tires leave marks when sideways speed exceeds
+98.3 world pixels per second. The example sets `skidThreshold` to 12% of
+normal top speed so turbo keeps the same threshold. This changes when
+drift effects appear without changing grip or steering.
+
+`example/racing-sound.js` plays the bundled WAV files with `ti.game` alone.
+It crossfades two exhaust loops using native RPM and adjusts volume with
+throttle. The engine is silent at rest and fades in over the first 15% of
+top speed in either direction. Tire slip on asphalt, grass and gravel have
+separate loops. Turbo and completed laps trigger one-shot effects. Run
+`node tools/racing-sounds.js` to regenerate the seven samples.
+
+Run `node --test tests/example-input/racing.test.js` for the control and race
+tests. The assets are included. To regenerate the checkpoint markers, wheel, gravel, trackside
+scenery, Tracks 2 and 3 and Android string resources, run
+`node tools/racing-assets.js` with `rsvg-convert` installed.
 
 ## Names and percentages
 

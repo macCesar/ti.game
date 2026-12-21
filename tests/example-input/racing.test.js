@@ -1,0 +1,713 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { EventEmitter } = require('node:events');
+
+function demo(example = '/racing-advanced', osname = 'android') {
+	const children = [], timers = new Map();
+	const item = props => {
+		const node = Object.assign(new EventEmitter(), props);
+		node.addEventListener = node.on;
+		node.removeEventListener = node.off;
+		node.add = child => children.push(child);
+		node.remove = child => children.splice(children.indexOf(child), 1);
+		node.applyProperties = box => { Object.assign(node, box); node.rect = box; };
+		node.animate = animation => { node.animation = animation; node.transform = animation.transform; };
+		return node;
+	};
+	const win = item({ open() {} });
+	const app = item({});
+	const sounds = {};
+	const view = item({
+		timeScale: 1,
+		follow(target, options) { this.followTarget = target; this.followOptions = options; },
+		stopFollow() { this.followTarget = null; },
+		every(ms, callback) { timers.set(ms, callback); return ms; },
+		cancelTimer(ms) { timers.delete(ms); },
+		removeAllSprites() {}
+	});
+	const game = {
+		createGameView: () => view, createSprite: props => item({ attachTo() {}, velocityX: 0, velocityY: 0, throttle: 0, engineRpm: 900, ...props }),
+		createText: item, createSpriteSheet: item, createEmitter: props => item({ clear() {}, ...props }),
+		createSound(props) {
+			const name = path.basename(props.url, '.wav').replace(/^racing-/, '');
+			return sounds[name] = {
+				...props, plays: 0, playing: false,
+				play() { this.plays++; this.playing = true; },
+				stop() { this.playing = false; }
+			};
+		}
+	};
+	const Ti = { App: app, Platform: { osname }, UI: {
+		createAnimation: opts => opts,
+		createWindow: () => win, createLabel: item, createView: item, createImageView: item, createMatrix2D: opts => opts
+	} };
+	function load(id) {
+		if (id === 'ti.game') return game;
+		if (id === '/backnav') return () => {};
+		assert.ok(id.startsWith('/'), 'unexpected module: ' + id);
+		const source = path.join(__dirname, '../../example', id.slice(1) + '.js');
+		const module = {};
+		vm.runInNewContext(fs.readFileSync(source, 'utf8'), {
+			Ti, module, require: load, L: key => key, String: { format: (...values) => values.join(' ') }
+		}, { filename: source });
+		return module.exports;
+	}
+	load(example)();
+	function resize(width, height) {
+		view.rect = { width, height };
+		view.emit('resize', { width: width * 2, height: height * 2 });
+	}
+	// Racing reserves 130 dp below the track. Compare both at 1024 × 1024.
+	if (example === '/racing') resize(512, 642);
+	else resize(360, 680);
+	const car = children.find(n => n.carMode);
+	const get = key => children.find(n => n.accessibilityLabel === key || (n.text === key && n.touchEnabled !== false))
+		|| children.find(n => n.text === key);
+	function tick(x = car.x, y = car.y) {
+		Object.assign(car, { x, y });
+		timers.get(60)();
+	}
+	return { car, view, win, app, get, tick, resize, timers, children, sounds };
+}
+
+test('Racing Advanced keeps Racing speed and controls with wider turns and faster slip recovery', () => {
+	const basic = demo('/racing');
+	const advanced = demo();
+	assert.ok(Math.hypot(advanced.car.x - basic.car.x, advanced.car.y - basic.car.y) < 1e-6);
+	for (const key of ['width', 'height', 'wheelbase',
+		'enginePower', 'maxSpeed', 'drag', 'skidMarks']) {
+		assert.equal(advanced.car[key], basic.car[key], key);
+	}
+	assert.equal(advanced.car.maxSteeringAngle, 18);
+	assert.equal(advanced.car.grip, 5);
+	assert.equal(advanced.car.maxLateralAcceleration, 1680);
+	assert.deepEqual([...advanced.car.gearSpeeds], [...basic.car.gearSpeeds]);
+	for (const [button, key] of [['GAS', 'ra_gas'], ['BRK', 'ra_brake'], ['◀', 'ra_left'], ['▶', 'ra_right']]) {
+		assert.equal(advanced.get(key).visible, true);
+		for (const event of ['touchstart', 'touchend']) {
+			basic.get(button).emit(event);
+			advanced.get(key).emit(event);
+			for (const field of ['steering', 'throttle']) {
+				assert.equal(advanced.car[field], basic.car[field] || 0, button + ' ' + event);
+			}
+		}
+	}
+});
+
+test('analog wheel and pedal mix independently, release on cancel and switch to buttons', () => {
+	const { car, get, app, resize } = demo();
+	get('ra_wheel').emit('click');
+	get('ra_pedal').emit('click');
+	const wheel = get('ra_wheel'), rail = get('ra_pedal');
+	const r = wheel.width / 2;
+	wheel.emit('touchstart', { x: r, y: 0 });
+	wheel.emit('touchmove', { x: 2 * r, y: r });
+	assert.equal(car.steering, 0.75);
+	wheel.emit('touchmove', { x: 0, y: r });
+	assert.equal(car.steering, 0.75, 'a chord through the hub is ignored');
+	rail.emit('touchstart', { y: rail.height * 0.3 });
+	assert.ok(car.throttle > 0 && car.throttle < 1);
+	rail.emit('touchmove', { y: rail.height });
+	assert.equal(car.throttle, -1);
+	wheel.emit('touchcancel');
+	assert.equal(car.steering, 0);
+	assert.equal(car.throttle, -1);
+	rail.emit('touchend');
+	get('ra_arrows').emit('click');
+	get('ra_buttons').emit('click');
+	get('ra_left').emit('touchstart');
+	get('ra_gas').emit('touchstart');
+	assert.deepEqual([car.steering, car.throttle], [-1, 1]);
+	app.emit('pause');
+	assert.deepEqual([car.steering, car.throttle], [0, 0]);
+	app.emit('resume');
+	get('ra_brake').emit('touchstart');
+	resize(780, 340);
+	assert.equal(car.throttle, 0);
+});
+
+test('wheel tracks fractional turns across the wrap and unwinds immediately at either stop', () => {
+	for (const platform of ['android', 'iphone']) {
+		const { car, get, children } = demo('/racing-advanced', platform);
+		get('ra_wheel').emit('click');
+		const wheel = get('ra_wheel');
+		const rim = children.find(n => n.image === '/assets/racing-wheel.png');
+		const r = wheel.width / 2;
+		function at(degrees, radius = r) {
+			const a = degrees * Math.PI / 180;
+			return { x: r + radius * Math.cos(a), y: r + radius * Math.sin(a) };
+		}
+		function move(point, expected) {
+			wheel.emit('touchmove', point);
+			assert.ok(Math.abs(car.steering - expected / 120) < 1e-9, 'steering at ' + expected);
+			assert.ok(Math.abs(rim.transform.rotate - expected) < 1e-9, 'rim at ' + expected);
+			if (platform === 'android') assert.equal(rim.animation.duration, 0);
+			else assert.equal(rim.animation, undefined);
+		}
+		for (const sign of [-1, 1]) {
+			wheel.emit('touchstart', at(179));
+			for (let i = 1; i <= 8; i++) move(at(179 + sign * i / 4), sign * i / 4);
+			wheel.emit('touchstart', at(45));
+			wheel.emit('touchmove', { x: NaN, y: 0 });
+			move(at(179 + sign * 3, r * 1.3), sign * 3);
+			move(at(179 + sign * 60), sign * 60);
+			move(at(179 + sign * 130), sign * 120);
+			move(at(179 + sign * 129), sign * 119);
+			move(at(179 + sign * 125, 0), sign * 119);
+			move(at(179 + sign * 110), sign * 119);
+			move(at(179 + sign * 109), sign * 118);
+			wheel.emit('touchend');
+			assert.equal(car.steering, 0);
+			assert.equal(rim.transform.rotate, 0);
+		}
+	}
+});
+
+test('wheel keeps contact through inner turns, gas changes and duplicate resize events', () => {
+	for (const os of ['android', 'iphone']) {
+		const { car, get, children, resize, app } = demo('/racing-advanced', os);
+		get('ra_wheel').emit('click');
+		const wheel = get('ra_wheel'), gas = get('ra_gas');
+		const ring = children.find(n => n.borderWidth && n.borderRadius === wheel.width / 2);
+		const r = wheel.width / 2;
+		function at(degrees, radius) {
+			const a = degrees * Math.PI / 180;
+			return { x: r + radius * r * Math.cos(a), y: r + radius * r * Math.sin(a) };
+		}
+		assert.equal(ring.visible, false);
+		assert.equal(ring.touchEnabled, false);
+		gas.emit('touchstart');
+		wheel.emit('touchstart', at(-90, 0.4));
+		assert.equal(ring.visible, true);
+		for (let i = -89; i <= -30; i++) wheel.emit('touchmove', at(i, 0.4));
+		const inner = car.steering;
+		assert.ok(inner > 0.3 && inner < 0.5, 'inner arc steers with reduced gain');
+		resize(360, 680);
+		assert.deepEqual([car.steering, car.throttle, ring.visible], [inner, 1, true]);
+		gas.emit('touchend');
+		wheel.emit('touchmove', at(-40, 0.4));
+		assert.ok(car.steering < inner);
+		assert.equal(car.throttle, 0);
+		const before = car.steering;
+		wheel.emit('touchmove', at(0, 0));
+		wheel.emit('touchmove', at(140, 1.4));
+		assert.equal(car.steering, before, 'crossing the axis does not flip the steering');
+		wheel.emit('touchmove', at(130, 1.4));
+		assert.ok(car.steering < before && ring.visible, 'tracking continues outside the rim');
+		wheel.emit('touchcancel');
+		wheel.emit('touchmove', at(120, 1));
+		assert.deepEqual([car.steering, ring.visible], [0, false]);
+		wheel.emit('touchstart', at(0, 1));
+		wheel.emit('touchmove', at(-30, 1));
+		assert.ok(car.steering < 0 && ring.visible);
+		app.emit('pause');
+		assert.deepEqual([car.steering, ring.visible], [0, false]);
+		app.emit('resume');
+		wheel.emit('touchstart', at(0, 1));
+		wheel.emit('touchmove', at(90, 1));
+		resize(780, 340);
+		assert.deepEqual([car.steering, ring.visible], [0, false]);
+	}
+});
+
+test('steering, pedals and actions stay on screen and separate after resizing', () => {
+	const { resize, children } = demo();
+	for (const [w, h] of [[320, 480], [360, 680], [740, 320], [1024, 768]]) {
+		resize(w, h);
+		for (const mode of ['ra_wheel', 'ra_pedal', 'ra_arrows', 'ra_buttons']) {
+			const buttons = children.filter(n => n.rect && n.visible !== false && n.listenerCount('click') + n.listenerCount('touchstart'));
+			for (const [i, a] of buttons.entries()) {
+				assert.ok(a.left >= 0 && a.top >= 0 && a.left + a.width <= w && a.top + a.height <= h);
+				for (const b of buttons.slice(i + 1)) {
+					assert.ok(a.left + a.width <= b.left || b.left + b.width <= a.left ||
+						a.top + a.height <= b.top || b.top + b.height <= a.top, 'overlap at ' + w + 'x' + h);
+				}
+			}
+			children.find(n => n.text === mode && n.listenerCount('click')).emit('click');
+		}
+	}
+});
+
+test('only the perimeter is solid and driving stays active at all four grass edges', () => {
+	const { car, tick, get, children, view } = demo();
+	const walls = children.filter(n => car.solidWith.includes(n.collisionGroup));
+	const blocked = (x, y) => walls.some(w => Math.abs(x - w.x) <= w.width / 2 && Math.abs(y - w.y) <= w.height / 2);
+	const halfCar = car.width * car.hitboxScale / 2;
+	for (const edge of [0, 1024]) {
+		for (const along of [0, 512, 1024]) {
+			assert.ok(blocked(edge, along) && blocked(along, edge));
+		}
+		const contact = edge === 0 ? halfCar + 1 : edge - halfCar - 1;
+		for (const [x, y] of [[contact, 512], [512, contact]]) {
+			assert.ok(!blocked(x, y));
+			get('ra_gas').emit('touchstart');
+			tick(x, y);
+			assert.ok(get('ra_grass'));
+			assert.equal(view.timeScale, 1);
+			assert.equal(car.throttle, 1);
+			get('ra_gas').emit('touchend');
+			get('ra_brake').emit('touchstart');
+			get('ra_left').emit('touchstart');
+			tick(x, y);
+			assert.deepEqual([car.throttle, car.steering], [-1, -1]);
+			get('ra_brake').emit('touchend');
+			get('ra_left').emit('touchend');
+			tick(400, 828);
+			assert.ok(get('ra_asphalt'));
+		}
+	}
+	assert.ok(!blocked(512, 512));
+});
+
+test('native follow leaves room for corrections and frames the car between fixed controls', () => {
+	const { view, get, car, tick, win, resize, children } = demo();
+	const verge = children.find(n => n.sheet && n.sheet.image === 'assets/racing-verge.png');
+	for (const track of ['ra_track_one', 'ra_track_two']) {
+		get(track).emit('click');
+		const map = children.find(n => n.sheet && n.sheet.image ===
+			(track === 'ra_track_one' ? 'assets/track.png' : 'assets/racing-circuit.png'));
+		assert.equal(verge.x, map.x);
+		assert.equal(verge.y, map.y);
+		assert.ok(verge.width > map.width);
+		for (const [w, h] of [[360, 680], [780, 340]]) {
+			resize(w, h);
+			const options = view.followOptions;
+			assert.equal(view.followTarget, car);
+			assert.ok(options.leftMargin < 0.5 && options.rightMargin > 0.5);
+			assert.ok(options.topMargin < options.bottomMargin);
+			assert.ok(options.smoothing > 0 && options.smoothing < 1);
+			assert.ok(options.lookAheadX > 0 && options.lookAheadY > 0 && options.lookAheadSmoothing > 0);
+			const y = h + (car.y - view.cameraY - h) * view.cameraScale;
+			assert.ok(Math.abs(y - (options.topMargin + options.bottomMargin) * h) < 0.01);
+			assert.ok(y > 2 * 54 && y < (w > h ? 2 * h : 2 * get('ra_reset').top));
+			assert.ok(map.width * view.cameraScale > Math.min(w, h) * 2);
+			const start = [view.cameraX, view.cameraY];
+			view.cameraX += 110;
+			view.cameraY -= 80;
+			tick();
+			assert.deepEqual([view.cameraX, view.cameraY], [start[0] + 110, start[1] - 80]);
+			get('ra_reset').emit('click');
+			assert.deepEqual([view.cameraX, view.cameraY], start);
+		}
+	}
+	win.emit('close');
+	assert.equal(view.followTarget, null);
+});
+
+test('full track and zoom preserve an active run and fit all three maps after resizing', () => {
+	const { view, get, car, tick, resize, children } = demo();
+	get('ra_gas').emit('touchstart');
+	get('ra_left').emit('touchstart');
+	get('ra_turbo').emit('click');
+	car.velocityX = 710;
+	tick(850, 500);
+	const driving = () => [car.x, car.y, car.velocityX, car.steering, car.throttle, car.maxSpeed];
+	const before = driving();
+	get('ra_full_track').emit('click');
+	assert.equal(view.followTarget, null);
+	const stationary = [view.cameraX, view.cameraY];
+	tick(840, 470);
+	assert.deepEqual([view.cameraX, view.cameraY], stationary);
+	get('ra_zoom_in').emit('click');
+	assert.deepEqual(driving(), [840, 470, ...before.slice(2)]);
+	assert.ok(get('ra_lap 1 1 5'));
+	assert.equal(view.followTarget, car);
+	assert.equal(view.cameraX + view.rect.width, car.x);
+	get('ra_full_track').emit('click');
+	for (const [tab, image] of [['one', 'track'], ['two', 'racing-circuit'], ['three', 'racing-sweeping']]) {
+		get('ra_track_' + tab).emit('click');
+		get('ra_reset').emit('click');
+		const map = children.find(n => n.sheet && n.sheet.image === 'assets/' + image + '.png');
+		for (const [w, h] of [[360, 680], [780, 340]]) {
+			resize(w, h);
+			assert.equal(view.followTarget, null);
+			const top = get('ra_zoom_in').top + get('ra_zoom_in').height;
+			const bottom = w > h ? h : get('ra_reset').top;
+			const x = w + (map.x - view.cameraX - w) * view.cameraScale;
+			const y = h + (map.y - view.cameraY - h) * view.cameraScale;
+			const half = map.width * view.cameraScale / 2;
+			assert.ok(x - half >= 0 && x + half <= 2 * w);
+			assert.ok(y - half >= 2 * top && y + half <= 2 * bottom);
+		}
+	}
+	get('ra_zoom_in').emit('click');
+	assert.equal(view.followTarget, car);
+});
+
+test('switching tracks resets the run but keeps inputs, physics and a single timer', () => {
+	const { get, tick, car, view, timers, children, resize } = demo();
+	const initial = [car.x, car.y, view.cameraScale, view.cameraX, view.cameraY];
+	const tuning = () => [car.maxSpeed, car.enginePower, car.grip, car.drag, car.maxLateralAcceleration, car.wheelbase, car.skidThreshold];
+	const original = tuning();
+	get('ra_wheel').emit('click');
+	get('ra_pedal').emit('click');
+	get('ra_turbo').emit('click');
+	tick(850, 500);
+	assert.ok(get('ra_lap 1 1 5'));
+	get('ra_track_two').emit('click');
+	assert.ok(get('ra_lap 1 0 9') && get('ra_turbo') && get('ra_arrows') && get('ra_buttons'));
+	assert.deepEqual(tuning(), original);
+	assert.equal(view.cameraScale, initial[2]);
+	const start = [car.x, car.y];
+	const map = children.find(n => n.sheet && n.sheet.image === 'assets/racing-circuit.png');
+	assert.equal(map.width, 2048);
+	assert.equal(view.cameraX + view.rect.width, car.x);
+	const walls = children.filter(n => car.solidWith.includes(n.collisionGroup));
+	for (const d of [-1024, 1024]) {
+		assert.ok(walls.some(w => Math.abs(w.x - map.x - d) < w.width / 2 && w.y === map.y));
+		assert.ok(walls.some(w => Math.abs(w.y - map.y - d) < w.height / 2 && w.x === map.x));
+	}
+	tick(map.x + 48, map.y - 874);
+	assert.ok(get('ra_gravel'));
+	get('ra_track_two').emit('click');
+	assert.ok(get('ra_gravel'), 'the active tab must not restart the run');
+	get('ra_reset').emit('click');
+	assert.deepEqual([car.x, car.y], start);
+	resize(780, 340);
+	assert.equal(view.cameraX + view.rect.width, car.x);
+	resize(360, 680);
+	get('ra_track_one').emit('click');
+	assert.deepEqual([car.x, car.y, view.cameraScale, view.cameraX, view.cameraY], initial);
+	assert.equal(timers.size, 1);
+	assert.deepEqual(tuning(), original);
+});
+
+test('Track 2 centerline stays within the steering range at low speed', () => {
+	const { car, get } = demo();
+	const { line } = require('../../example/racing-circuit');
+	get('ra_track_two').emit('click');
+	const minRadius = car.wheelbase / Math.tan(car.maxSteeringAngle * Math.PI / 180);
+	// Recover each arc radius from three samples. Tangent arcs share endpoints.
+	for (let i = 0; i < line.length; i++) {
+		const [ax, ay] = line[(i + line.length - 1) % line.length];
+		const [bx, by] = line[i];
+		const [cx, cy] = line[(i + 1) % line.length];
+		const cross = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+		if (cross < 1e-6) continue;
+		const radius = Math.hypot(bx - ax, by - ay) * Math.hypot(cx - bx, cy - by) *
+			Math.hypot(cx - ax, cy - ay) / (2 * cross);
+		assert.ok(radius >= minRadius - 1e-6, 'turn near sample ' + i + ' requires a tighter radius');
+	}
+});
+
+test('Track 3 has room to turn at top speed, detects gravel and counts one lap through the esses', () => {
+	const { car, tick, get } = demo();
+	const course = require('../../example/racing-circuit').sweeping;
+	get('ra_track_three').emit('click');
+	const origin = car.x - course.startX;
+	const drive = (x, y) => tick(origin + x, origin + y);
+	const minimum = car.maxSpeed ** 2 / car.maxLateralAcceleration;
+	drive(3600, 2820);
+	drive(3600, 2780);
+	assert.ok(get('ra_lap 1 1 6'));
+	drive(2048, 2048);
+	assert.ok(get('ra_grass') && get('ra_lap 1 1 6'));
+	drive(2400, 240);
+	assert.ok(get('ra_gravel'));
+	get('ra_reset').emit('click');
+	const points = [[course.startX, course.startY], ...course.line, [course.finishX + 80, course.startY]];
+	for (let i = 1; i < points.length; i++) {
+		const [ax, ay] = points[i - 1], [bx, by] = points[i];
+		const distance = Math.hypot(bx - ax, by - ay);
+		if (i + 1 < points.length) {
+			const [cx, cy] = points[i + 1];
+			const area = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+			if (area > 1e-6) assert.ok(distance * Math.hypot(cx - bx, cy - by) *
+				Math.hypot(cx - ax, cy - ay) / (2 * area) > minimum);
+		}
+		const steps = Math.ceil(distance / 40);
+		for (let j = 1; j <= steps; j++) {
+			drive(ax + (bx - ax) * j / steps, ay + (by - ay) * j / steps);
+			assert.ok(get('ra_asphalt'));
+		}
+	}
+	assert.ok(get('ra_lap 2 0 6'));
+});
+
+test('Track 2 follows the rendered line, rejects shortcuts and scores one forward lap', () => {
+	const { car, tick, get } = demo();
+	const course = require('../../example/racing-circuit');
+	get('ra_track_two').emit('click');
+	const origin = car.x - course.startX;
+	const drive = (x, y) => tick(origin + x, origin + y);
+	drive(1816, 1480);
+	drive(1816, 1440);
+	assert.ok(get('ra_lap 1 1 9'));
+	drive(550, 450);
+	assert.ok(get('ra_lap 1 1 9') && get('ra_grass'));
+	drive(1240, 232);
+	drive(1180, 232);
+	assert.ok(get('ra_missed_gate').visible);
+	assert.ok(get('ra_lap 1 1 9'));
+	drive(990, course.startY);
+	drive(1040, course.startY);
+	assert.ok(get('ra_lap 1 1 9'), 'cutting back to the finish cannot score');
+	get('ra_reset').emit('click');
+	let last = [course.startX, course.startY];
+	for (const point of [...course.line, [course.finishX + 80, course.startY]]) {
+		const dx = point[0] - last[0], dy = point[1] - last[1];
+		const samples = Math.ceil(Math.hypot(dx, dy) / 45);
+		for (let i = 1; i <= samples; i++) {
+			drive(last[0] + dx * i / samples, last[1] + dy * i / samples);
+			assert.ok(get('ra_asphalt'));
+		}
+		last = point;
+	}
+	assert.ok(get('ra_lap 2 0 9'));
+	drive(950, course.startY);
+	drive(1100, course.startY);
+	assert.ok(get('ra_lap 2 0 9'));
+});
+
+test('Track 2 accepts curb crossings, keeps earned gates and lets a driver recover a missed gate', () => {
+	const { car, tick, get, children, sounds } = demo();
+	const course = require('../../example/racing-circuit');
+	const visible = () => children.filter(n => n.sheet?.image === 'assets/racing-gate.png' && n.visible);
+	assert.equal(visible().length, 5);
+	get('ra_track_two').emit('click');
+	const origin = car.x - course.startX;
+	const drive = (x, y) => tick(origin + x, origin + y);
+	assert.equal(visible().length, 9);
+	assert.equal(visible()[0].frame, 1);
+	drive(1816 + 155, 1480);
+	drive(1816 + 155, 1440);
+	assert.ok(get('ra_grass') && get('ra_lap 1 1 9'));
+	assert.deepEqual(visible().slice(0, 3).map(n => n.frame), [2, 1, 0]);
+	drive(1700, 1000);
+	drive(1700, 960);
+	drive(1816, 520);
+	drive(1816, 480);
+	assert.ok(get('ra_missed_gate').visible);
+	assert.ok(get('ra_lap 1 1 9'));
+	drive(1456, 960);
+	drive(1456, 1000);
+	assert.ok(get('ra_lap 1 1 9'), 'crossing backwards does not validate the gate');
+	drive(1456, 960);
+	assert.ok(!get('ra_missed_gate').visible && get('ra_lap 1 2 9'));
+	for (const [x, y] of [[1816, 520], [1816, 480], [1220, 232], [1180, 232],
+		[274, 440], [274, 470], [640, 684], [680, 684], [1088, 890], [1088, 930],
+		[720, 1136], [680, 1136], [218, 1450], [218, 1490]]) drive(x, y);
+	assert.ok(get('ra_lap 1 9 9'));
+	drive(900, 2020);
+	assert.ok(get('ra_grass') && get('ra_lap 1 9 9'));
+	drive(1000, 1957);
+	drive(1040, 1957);
+	assert.ok(get('ra_lap 2 0 9') && get('ra_grass'));
+	assert.equal(sounds.lap.plays, 1);
+	assert.equal(visible()[0].frame, 1);
+	get('ra_track_three').emit('click');
+	assert.equal(visible().length, 6);
+	assert.ok(get('ra_lap 1 0 6'));
+});
+
+test('speed limit cycles while racing and survives resets, camera and track changes', () => {
+	const { car, get, tick, resize } = demo();
+	const full = car.maxSpeed;
+	get('ra_gas').emit('touchstart');
+	get('ra_left').emit('touchstart');
+	car.velocityX = 480;
+	tick(850, 500);
+	const driving = () => [car.x, car.y, car.velocityX, car.throttle, car.steering,
+		car.maxSteeringAngle, car.maxLateralAcceleration, car.grip, car.enginePower, car.skidThreshold];
+	const before = driving();
+	const selector = get('ra_speed_limit 100');
+	for (const percent of [87, 80, 75, 64, 100, 87]) {
+		selector.emit('click');
+		tick();
+		assert.equal(selector.text, 'ra_speed_limit ' + percent);
+		assert.equal(car.maxSpeed, full * (percent / 100));
+		assert.deepEqual(driving(), before);
+		assert.ok(get('ra_lap 1 1 5'));
+	}
+	for (const action of ['ra_full_track', 'ra_reset', 'ra_track_two', 'ra_track_three', 'ra_zoom_in']) {
+		get(action).emit('click');
+		assert.equal(car.maxSpeed, full * 0.87);
+	}
+	resize(740, 320);
+	assert.equal(car.maxSpeed, full * 0.87);
+	assert.equal(selector.text, 'ra_speed_limit 87');
+});
+
+test('speed limit respects lower surface speeds and returns after turbo', () => {
+	const { car, get, tick } = demo();
+	const full = car.maxSpeed;
+	const selector = get('ra_speed_limit 100');
+	selector.emit('click');
+	get('ra_turbo').emit('click');
+	assert.equal(car.maxSpeed, full * 0.87 * 1.45);
+	selector.emit('click');
+	assert.equal(car.maxSpeed, full * 0.8 * 1.45);
+	for (let i = 0; i < 30; i++) tick();
+	assert.equal(car.maxSpeed, full * 0.8);
+	tick(500, 110);
+	assert.equal(car.maxSpeed, full * 0.73);
+	selector.emit('click');
+	assert.equal(car.maxSpeed, full * 0.73);
+	selector.emit('click');
+	assert.equal(car.maxSpeed, full * 0.64);
+	tick(512, 512);
+	assert.ok(Math.abs(car.maxSpeed - full * 0.52) < 1e-6);
+	tick(500, 800);
+	assert.equal(car.maxSpeed, full * 0.64);
+});
+
+test('turbo expires or ends on gravel, grass blends, reset and close clean up', () => {
+	const { car, tick, get, children, app, win, view, timers } = demo();
+	const smoke = children.filter(n => n.target);
+	assert.equal(smoke.length, 2);
+	const { maxSpeed, enginePower, maxLateralAcceleration, x, grip, drag } = car;
+	const threshold = maxSpeed * 0.12;
+	assert.equal(car.skidThreshold, threshold);
+	Object.assign(car, { velocityX: 790, velocityY: -250, drifting: true });
+	get('ra_turbo').emit('click');
+	assert.equal(car.maxSpeed, maxSpeed * 1.45);
+	assert.equal(car.skidThreshold, threshold);
+	assert.equal(car.maxLateralAcceleration, maxLateralAcceleration);
+	tick();
+	assert.ok(smoke.every(e => e.rate > 0));
+	for (let i = 1; i < 30; i++) tick();
+	assert.equal(car.maxSpeed, maxSpeed);
+	assert.equal(car.enginePower, enginePower);
+	for (let i = 0; i < 100; i++) tick();
+	get('ra_turbo').emit('click');
+	tick(500, 110);
+	assert.equal(car.skidMarks, false);
+	assert.ok(car.maxSpeed < maxSpeed && car.maxSpeed > maxSpeed * 0.52);
+	assert.equal(car.enginePower, enginePower);
+	assert.ok(car.maxLateralAcceleration < maxLateralAcceleration);
+	assert.ok(car.grip < grip && car.drag > drag);
+	assert.ok(smoke.every(e => e.rate === 0));
+	tick(500, 355);
+	const halfway = car.maxLateralAcceleration;
+	tick(500, 385);
+	assert.ok(car.maxSpeed > maxSpeed * 0.7 && car.maxSpeed < maxSpeed * 0.8);
+	assert.ok(car.drag > drag && car.drag < 1.5);
+	const grassGrip = car.grip;
+	tick(500, 500);
+	assert.equal(car.skidMarks, false);
+	assert.ok(car.maxLateralAcceleration < halfway && halfway < maxLateralAcceleration);
+	assert.equal(car.grip, grassGrip);
+	assert.equal(car.drag, 1.5);
+	assert.ok(Math.abs(car.maxSpeed / maxSpeed - 0.52) < 1e-6);
+	tick(500, 800);
+	assert.equal(car.skidMarks, true);
+	assert.equal(car.skidThreshold, threshold);
+	assert.deepEqual([car.maxSpeed, car.enginePower, car.maxLateralAcceleration, car.grip, car.drag],
+		[maxSpeed, enginePower, maxLateralAcceleration, grip, drag]);
+	tick(50, 200);
+	get('ra_reset').emit('click');
+	assert.equal(view.timeScale, 1);
+	assert.equal(car.x, x);
+	assert.equal(car.enginePower, enginePower);
+	win.emit('close');
+	assert.equal(timers.size, 0);
+	assert.ok(!children.some(n => n.target));
+	assert.equal(app.listenerCount('resume'), 0);
+});
+
+test('only ordered counterclockwise gates award a lap', () => {
+	const { tick, get, sounds } = demo();
+	tick(620, 820);
+	tick(400, 820);
+	assert.ok(get('ra_lap 1 0 5'));
+	tick(840, 500);
+	tick(820, 180);
+	tick(700, 180);
+	tick(480, 180);
+	tick(268, 180);
+	tick(180, 550);
+	tick(400, 820);
+	tick(560, 820);
+	assert.ok(get('ra_lap 2 0 5'));
+	assert.equal(sounds.lap.plays, 1);
+});
+
+test('engine stays silent at rest and fades in and out with motion in either direction', () => {
+	const { car, tick, sounds, get } = demo();
+	const engine = [sounds.cruise, sounds.rev];
+	tick();
+	assert.ok(engine.every(sound => !sound.plays));
+	for (const direction of [1, -1]) {
+		car.throttle = direction;
+		tick();
+		assert.ok(engine.every(sound => !sound.playing));
+		car.velocityX = direction * 20;
+		tick();
+		assert.ok(sounds.cruise.playing && sounds.cruise.volume > 0);
+		const quiet = sounds.cruise.volume;
+		car.velocityX = direction * 150;
+		tick();
+		assert.ok(sounds.cruise.volume > quiet);
+		car.throttle = 0;
+		tick();
+		assert.ok(sounds.cruise.playing);
+		const rolling = sounds.cruise.volume;
+		car.velocityX = direction * 10;
+		tick();
+		assert.ok(sounds.cruise.volume > 0 && sounds.cruise.volume < rolling);
+		car.velocityX = 0;
+		tick();
+		assert.ok(engine.every(sound => !sound.playing));
+	}
+	Object.assign(car, { engineRpm: 6000, velocityX: 500 });
+	tick();
+	get('ra_reset').emit('click');
+	tick();
+	assert.ok(engine.every(sound => !sound.playing));
+});
+
+test('bundled WAVs follow RPM, slip and terrain without stacking loops', () => {
+	const { car, tick, app, win, get, sounds } = demo();
+	for (const sound of Object.values(sounds)) {
+		const wav = fs.readFileSync(path.join(__dirname, '../../example', sound.url));
+		assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+		assert.equal(wav.toString('ascii', 8, 12), 'WAVE');
+		assert.equal(wav.readUInt32LE(4), wav.length - 8);
+	}
+	function active() {
+		return Object.keys(sounds).filter(key => sounds[key].playing).sort();
+	}
+	car.velocityX = 150;
+	tick();
+	assert.deepEqual(active(), ['cruise']);
+	car.engineRpm = 4200;
+	tick();
+	assert.deepEqual(active(), ['cruise', 'rev']);
+	assert.equal(sounds.rev.volume, sounds.cruise.volume);
+	const volume = sounds.cruise.volume;
+	car.throttle = 1;
+	tick();
+	assert.ok(sounds.cruise.volume > volume);
+	assert.equal(sounds.rev.plays, 1);
+	assert.equal(sounds.cruise.plays, 1);
+	Object.assign(car, { engineRpm: 4200, velocityX: 780, velocityY: 184, drifting: true });
+	tick();
+	assert.deepEqual(active(), ['cruise', 'rev', 'skid']);
+	car.engineRpm = 7500;
+	tick(500, 110);
+	assert.deepEqual(active(), ['gravel', 'rev']);
+	tick(512, 512);
+	assert.deepEqual(active(), ['grass', 'rev']);
+	app.emit('pause');
+	tick();
+	assert.deepEqual(active(), []);
+	app.emit('resume');
+	tick();
+	assert.deepEqual(active(), ['grass', 'rev']);
+	win.emit('blur');
+	assert.deepEqual(active(), []);
+	win.emit('focus');
+	get('ra_reset').emit('click');
+	get('ra_turbo').emit('click');
+	assert.deepEqual(active(), ['turbo']);
+	get('ra_reset').emit('click');
+	assert.deepEqual(active(), []);
+	Object.assign(car, { velocityX: 150, drifting: false });
+	tick();
+	assert.deepEqual(active(), ['rev']);
+	win.emit('close');
+	assert.deepEqual(active(), []);
+});
