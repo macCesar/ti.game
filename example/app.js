@@ -37,6 +37,7 @@ var demos = [
 	{ title: 'Asteroids', start: require('/asteroids') },
 	{ title: 'Basic demo', start: require('/basic') },
 	{ title: 'Bingo drum', start: require('/drum') },
+	// Tap the meadow to compare litBase and litBody under primary and accent lighting.
 	{ title: 'Blend & flash', start: require('/blend') },
 	{ title: 'Camera', start: require('/camera') },
 	{ title: 'Cards', start: require('/cards') },
