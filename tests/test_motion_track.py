@@ -12,8 +12,11 @@ JAVA = r'''
 package ti.game.engine;
 import java.nio.file.*;
 import java.util.*;
-class Sprite { float x,y,rotation; int zIndex; boolean visible; }
+class Sprite { float x,y,rotation,velocityX,velocityY,steering,throttle; boolean carMode; Object collisionGroup,attachTarget,scene; int zIndex; boolean visible; }
 public class TrackCheck {
+ Object lock = new Object();
+ CAPTURE_BODY
+ CAPTURE_METHODS
  public static void main(String[] args) throws Exception {
   Sprite s = new Sprite(), g = new Sprite();
   s.x=-2; s.rotation=355; s.zIndex=12;
@@ -46,6 +49,20 @@ public class TrackCheck {
   assert small.split(625,true)==null;
   small.step(.0625f);
   assert small.split(687.5,true)!=null;
+  TrackCheck scene=new TrackCheck();
+  s.scene=g.scene=scene;
+  assert scene.startMotionCapture(s,2);
+  assert !scene.beginMotionTrack(s,10);
+  scene.motion.step(0); scene.motion.step(.01);
+  assert !scene.playMotionCapture(g,-1);
+  scene.endMotionCapture(false);
+  assert scene.startMotionCapture(s,10);
+  s.rotation=355; scene.motion.step(0);
+  s.rotation=5; scene.motion.step(.125);
+  assert scene.playMotionCapture(g,-1);
+  scene.motion.step(.25); scene.motion.step(.3125);
+  assert g.visible && g.rotation%360==0;
+  assert scene.endMotionCapture(true).contains("2,62.5,") && !g.visible;
  }
 }
 '''
@@ -54,7 +71,7 @@ APPLE = r'''
 #import <Foundation/Foundation.h>
 #import <assert.h>
 @interface TGSprite : NSObject
-@property float x, y, rotation;
+@property float x, y, rotation, velocityX, velocityY, steering, throttle;
 @property int zIndex;
 @property BOOL visible,carMode;
 @property (weak) id scene,collisionGroup,attachTarget;
@@ -64,7 +81,7 @@ APPLE = r'''
 TRACK_BODY
 @interface Scene : NSObject
 @property TGMotionTrack *motionTrack;
-@property id motion;
+@property TGMotionCapture *motion;
 @end
 @implementation Scene { NSObject *_sprites; }
 - (instancetype)init { if ((self=[super init])) _sprites=[NSObject new]; return self; }
@@ -96,6 +113,18 @@ int main() { @autoreleasepool {
  [track step:.015625f]; assert(!g.visible);
  [scene endMotionTrack];
  assert(!scene.motionTrack);
+ assert([scene startMotionCapture:s capacity:2]);
+ assert(![scene beginMotionTrack:s capacity:10]);
+ [scene.motion step:0]; [scene.motion step:.01];
+ assert(![scene playMotionCapture:g zOffset:-1]);
+ [scene endMotionCapture:NO];
+ assert([scene startMotionCapture:s capacity:10]);
+ s.rotation=355; [scene.motion step:0];
+ s.rotation=5; [scene.motion step:.125];
+ assert([scene playMotionCapture:g zOffset:-1]);
+ [scene.motion step:.25]; [scene.motion step:.3125];
+ assert(g.visible && fmod(g.rotation,360)==0);
+ assert([[scene endMotionCapture:YES] containsString:@"2,62.500000,"] && !g.visible);
 } return 0; }
 '''
 
@@ -103,14 +132,17 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         def run(*args):
             subprocess.run(args, cwd=tmp, check=True)
-        Path(tmp, 'TrackCheck.java').write_text(JAVA)
+        scene = (ENGINE / 'Scene.java').read_text()
+        capture = scene[scene.index('private volatile MotionCapture motion;'):scene.index('public boolean beginMotionTrack(')]
+        methods = scene[scene.index('public boolean beginMotionTrack('):scene.index('/** Renders debug overlays')]
+        Path(tmp, 'TrackCheck.java').write_text(JAVA.replace('CAPTURE_BODY', capture).replace('CAPTURE_METHODS', methods))
         run('javac', '-d', tmp, ENGINE / 'MotionTrack.java', 'TrackCheck.java')
         run('java', '-ea', '-cp', tmp, 'ti.game.engine.TrackCheck')
         print('Java motion track passed')
         if platform.system() == 'Darwin':
             scene = (ROOT / 'ios/Classes/TGScene.m').read_text()
-            body = scene[scene.index('// TGM2:'):scene.index('@interface TGScene ()')]
-            methods = scene[scene.index('- (BOOL)beginMotionTrack:'):scene.index('- (BOOL)startMotionCapture:')]
+            body = scene[scene.index('static const int TGTrackLimit'):scene.index('@interface TGScene ()')]
+            methods = scene[scene.index('- (BOOL)beginMotionTrack:'):scene.index('- (void)clear\n')]
             Path(tmp, 'TrackCheck.m').write_text(APPLE.replace('TRACK_BODY', body).replace('TRACK_METHODS', methods))
             run('clang', '-fobjc-arc', '-framework', 'Foundation', 'TrackCheck.m', '-o', 'apple')
             run('./apple')

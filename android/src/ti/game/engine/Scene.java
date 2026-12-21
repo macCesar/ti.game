@@ -97,12 +97,9 @@ public class Scene
 				while (cursor + STRIDE < count && points[cursor + STRIDE] <= elapsed) cursor += STRIDE;
 				int a = cursor, b = Math.min(a + STRIDE, count - STRIDE);
 				double t = b == a ? 0 : (elapsed - points[a]) / (points[b] - points[a]);
-				double turn = (points[b + 3] - points[a + 3]) % 360.0;
-				if (turn > 180) turn -= 360;
-				if (turn < -180) turn += 360;
 				target.x = (float) (points[a + 1] + (points[b + 1] - points[a + 1]) * t);
 				target.y = (float) (points[a + 2] + (points[b + 2] - points[a + 2]) * t);
-				target.rotation = (float) (points[a + 3] + turn * t);
+				target.rotation = (float) MotionTrack.angle(points[a + 3], points[b + 3], t);
 				int z = (int) points[a + 8] + zOffset;
 				reordered = target.zIndex != z;
 				if (reordered) target.zIndex = z;
@@ -198,7 +195,7 @@ public class Scene
 
 	public boolean startMotionCapture(Sprite source, int capacity)
 	{
-		if (source == null || source.scene != this || capacity < 2 || capacity > 24000) return false;
+		if (source == null || source.scene != this || capacity < 2 || capacity > MotionTrack.LIMIT) return false;
 		MotionCapture take = new MotionCapture(source, capacity);
 		synchronized (lock) {
 			if (motion != null || track != null || source.scene != this) return false;
@@ -211,7 +208,7 @@ public class Scene
 	{
 		synchronized (lock) {
 			MotionCapture take = motion;
-			if (take == null || take.target != null || take.count == 0 || take.overflow ||
+			if (take == null || take.target != null || take.count == 0 || take.count == take.points.length || take.overflow ||
 				target == null || target == take.source || target.scene != this || target.carMode ||
 				target.collisionGroup != null || target.attachTarget != null) return false;
 			take.zOffset = zOffset;
@@ -754,7 +751,7 @@ public class Scene
 	public void clear()
 	{
 		synchronized (lock) {
-			motion = null;
+			endMotionCapture(false);
 			endMotionTrack();
 			for (Sprite s : sprites) {
 				s.markImpactGatesStale();

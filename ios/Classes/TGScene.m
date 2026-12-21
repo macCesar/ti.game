@@ -89,6 +89,16 @@ static float bottomEdge(TGSprite *s)
 @implementation TGGameTimer
 @end
 
+static const int TGTrackLimit = 24000;
+
+static double TGMotionAngle(double a, double b, double t)
+{
+	double turn = fmod(b - a, 360.0);
+	if (turn > 180) turn -= 360;
+	if (turn < -180) turn += 360;
+	return a + turn * t;
+}
+
 // One bounded take. Only the scene writes samples, after collision resolution.
 // The optional comparison observes the live source and the visual copy together.
 typedef struct {
@@ -151,13 +161,10 @@ typedef struct {
 		while (cursor + 1 < count && points[cursor + 1].time <= live.time) cursor++;
 		TGMotionPoint a = points[cursor], b = points[MIN(cursor + 1, count - 1)];
 		double t = b.time > a.time ? (live.time - a.time) / (b.time - a.time) : 0;
-		double turn = fmod((double)b.angle - a.angle, 360.0);
-		if (turn > 180) turn -= 360;
-		if (turn < -180) turn += 360;
 		target.x = a.x + (b.x - a.x) * t;
 		target.y = a.y + (b.y - a.y) * t;
-		target.rotation = a.angle + turn * t;
-		int z = a.z + zOffset;
+		target.rotation = TGMotionAngle(a.angle, b.angle, t);
+		int z = (int)((int64_t)a.z + zOffset);
 		reordered = target.zIndex != z;
 		if (reordered) target.zIndex = z;
 	}
@@ -193,7 +200,6 @@ typedef struct {
 	int32_t z;
 } TGRecordedPose;
 _Static_assert(sizeof(TGRecordedPose) == 24, "Invalid TGM2 layout");
-static const int TGTrackLimit = 24000;
 static const uint32_t TGTrackMagic = 0x324d4754;
 
 static uint32_t TGTrackChecksum(NSData *data)
@@ -209,11 +215,8 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 	if (time >= b.time) return b;
 	if (time <= a.time) return a;
 	double t = (time - a.time) / (b.time - a.time);
-	double turn = fmod((double)b.angle - a.angle, 360.0);
-	if (turn > 180) turn -= 360;
-	if (turn < -180) turn += 360;
 	return (TGRecordedPose){ time, a.x + ((double)b.x - a.x) * t,
-		a.y + ((double)b.y - a.y) * t, a.angle + turn * t, a.z };
+		a.y + ((double)b.y - a.y) * t, TGMotionAngle(a.angle, b.angle, t), a.z };
 }
 
 @interface TGMotionTrack : NSObject {
@@ -693,7 +696,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 
 - (BOOL)startMotionCapture:(TGSprite *)source capacity:(int)capacity
 {
-	if (!source || source.scene != self || capacity < 2 || capacity > 24000) return NO;
+	if (!source || source.scene != self || capacity < 2 || capacity > TGTrackLimit) return NO;
 	TGMotionCapture *take = [TGMotionCapture new];
 	take->capacity = capacity;
 	take->source = source;
@@ -711,7 +714,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 {
 	@synchronized (_sprites) {
 		TGMotionCapture *take = self.motion;
-		if (!take || take->target || !take->count || take->overflow || target == take->source ||
+		if (!take || take->target || !take->count || take->count == take->capacity || take->overflow || target == take->source ||
 			target.scene != self || target.carMode || target.collisionGroup || target.attachTarget) return NO;
 		take->target = target;
 		take->zOffset = offset;
@@ -734,7 +737,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 - (void)clear
 {
 	@synchronized (_sprites) {
-		self.motion = nil;
+		[self endMotionCapture:NO];
 		[self.motionTrack hide];
 		self.motionTrack = nil;
 		for (TGSprite *s in _sprites) {

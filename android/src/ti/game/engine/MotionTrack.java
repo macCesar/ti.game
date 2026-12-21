@@ -41,7 +41,7 @@ final class MotionTrack
 		live[end++] = source.zIndex;
 	}
 
-	private static double angle(double a, double b, double t)
+	static double angle(double a, double b, double t)
 	{
 		double turn = (b - a) % 360;
 		if (turn > 180) turn -= 360;
