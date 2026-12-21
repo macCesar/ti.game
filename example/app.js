@@ -55,6 +55,7 @@ var demos = [
 	{ title: 'Pool', start: require('/pool') },
 	{ title: 'Point & click', start: require('/pointclick') },
 	{ title: 'Puzzle demo', start: require('/puzzle') },
+	{ title: L('push_title'), start: require('/push-boxes') },
 	{ title: L('demo_racing'), start: require('/racing') },
 	{ title: 'Raycast', start: require('/raycast') },
 	{ title: 'Rhythm', start: require('/rhythm') },

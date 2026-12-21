@@ -701,6 +701,30 @@ physical normal velocity, so they do not generate `solidimpact` by themselves.
   The GameView's `debug` also turns on the performance HUD — see
   [Debug HUD](#debug-hud).
 
+### Compare angled impacts
+
+Open **Angled impacts** and tap **Replay impact**. Both lanes start with
+the same velocity. The lower target has three times the mass. The native
+solver reuses the rotated contact normal and splits the impulse by inverse
+mass. The following pair uses a sprite sheet and a game view from your scene.
+
+```js
+function block(x, rotation, mass, velocityX) {
+    view.add(Game.createSprite({
+        sheet, x, y: 180, width: 80, height: 60, rotation, mass, velocityX,
+        hitboxShape: 'rotatedRect', solidMode: 'push', restitution: 0.8,
+        collisionGroup: 'blocks', solidWith: ['blocks']
+    }));
+}
+block(80, -14, 1, 240);
+block(310, 18, 3, 0);
+```
+
+Keep both group links. A one-way solid or a circle against a box still
+blocks normally. This changes linear velocity only. It adds no angular
+impulse or new sweep algorithm. See `example/push-boxes.js` and run
+`python3 tests/test_push_boxes.py` for the native cases.
+
 ### Play sounds
 
 ```javascript
@@ -1036,6 +1060,7 @@ a feature set — find the one closest to your game and start there. Shared help
 | `timescale.js` | Slow/frozen scenes and game-time versus real-time timers |
 | `circles.js` | Rect/circle/rotated-rect contacts, `block` versus bilateral `push`, and `mass` |
 | `slopes.js` | Rotated-rect ramp normals and restitution supplied by a surface |
+| `push-boxes.js` | Compare angled impacts with equal and unequal masses |
 | `plinko.js` | Circular pegs, swept balls, trigger slots and `solidimpact` audio |
 | `pool.js` | Bilateral circle momentum, rails, pockets, damping and `solidimpact` |
 | `drum.js` | Circular containment, contact impulses and `solidimpact` |
