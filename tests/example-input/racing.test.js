@@ -101,6 +101,28 @@ test('Racing Advanced keeps Racing speed and controls with wider turns and faste
 	}
 });
 
+test('Android steering and throttle buttons clear the back gesture on both edges', () => {
+	const { resize, get, car } = demo();
+	for (const [w, h] of [[320, 480], [360, 680], [740, 320], [1024, 768]]) {
+		resize(w, h);
+		for (const key of ['ra_left', 'ra_right', 'ra_brake', 'ra_gas']) {
+			const button = get(key);
+			assert.ok(button.left >= 32 && button.left + button.width <= w - 32, key + ' at ' + w);
+			assert.ok(button.width >= 48 && button.height >= 48);
+		}
+		for (const [key, direction] of [['ra_left', -1], ['ra_right', 1]]) {
+			const button = get(key);
+			const idle = button.backgroundColor;
+			button.emit('touchstart', { x: 1, y: button.height / 2 });
+			assert.equal(car.steering, direction);
+			assert.notEqual(button.backgroundColor, idle);
+			button.emit('touchcancel');
+			assert.equal(car.steering, 0);
+			assert.equal(button.backgroundColor, idle);
+		}
+	}
+});
+
 test('analog wheel and pedal mix independently, release on cancel and switch to buttons', () => {
 	const { car, get, app, resize } = demo();
 	get('ra_wheel').emit('click');
