@@ -52,7 +52,7 @@ module.exports = function () {
 		gameView.add(lapLabel);
 
 		var gauge = Game.createText({
-			text: 'Gear 0 - 900 RPM', screenFixed: true, zIndex: 100,
+			text: String.format(L('ra_gear'), 0, 900), screenFixed: true, zIndex: 100,
 			x: W / 2, y: lapLabel.y + 12 * lapLabel.scale, scale: lapLabel.scale
 		});
 		gameView.add(gauge);
@@ -160,7 +160,7 @@ module.exports = function () {
 		gameView.add(car);
 
 		var timer = gameView.every(100, function () {
-			gauge.text = 'Gear ' + car.gear + ' - ' + car.engineRpm + ' RPM';
+			gauge.text = String.format(L('ra_gear'), car.gear, car.engineRpm);
 		});
 		win.addEventListener('close', function () {
 			gameView.cancelTimer(timer);

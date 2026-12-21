@@ -854,8 +854,8 @@ public class Sprite
 			if (limit > 0f) {
 				double speed = Math.hypot(vForward, vLateral);
 				if (speed > topSpeed && topSpeed >= 0f) {
-					vForward *= topSpeed / speed;
-					vLateral *= topSpeed / speed;
+					vForward = (float) (vForward * (topSpeed / speed));
+					vLateral = (float) (vLateral * (topSpeed / speed));
 					speed = topSpeed;
 				}
 				double yaw = vForward * Math.tan(angle) / base;
