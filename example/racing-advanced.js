@@ -18,25 +18,16 @@ module.exports = function () {
 	var audio = sound();
 	var state = { lap: 1, gates: 0, charge: 100, speed: 0, surface: 'asphalt' };
 	var boostTicks = 0;
-	// Use racing.js dimensions and speed on a square track, independent of camera zoom.
 	var gate = circuit.gate;
-	var oval = {
-		size: 1024, startX: 1024 * 0.38, startY: 1024 * 0.81, depth: ovalDepth,
-		halfWidth: 140, finishX: 512,
-		checkpoints: [
-			gate(844, 512, 0), gate(732, 196, 270), gate(512, 196, 270),
-			gate(292, 196, 270), gate(180, 512, 180)
-		],
-		gravel: { x: 320, y: 52, width: 384, height: 96 }
-	};
-	var track = oval, origin = 0;
+	var track = circuit, origin = 0;
 	var surroundings, cameraMode = 'follow';
 	var markers = [], finish, warningTicks = 0;
 	// Separate the maps so native skid marks stay on their own track.
-	var tracks = [oval, circuit, circuit.sweeping];
-	var origins = [0, oval.size + circuit.size, oval.size + 2 * circuit.size + circuit.sweeping.size];
-	var CAR_SIZE = Math.round(oval.size * 0.25 * 0.42);
-	var MAX_SPEED = oval.size * 0.8;
+	var tracks = [circuit, circuit.sweeping];
+	var origins = [0, circuit.size + circuit.sweeping.size];
+	// Keep the car at the same world scale on both circuits, regardless of zoom.
+	var CAR_SIZE = 108;
+	var MAX_SPEED = 819.2;
 	var speedLimit = MAX_SPEED, roadLimit = MAX_SPEED;
 	var wheelbase = CAR_SIZE * 0.6;
 	var ENGINE_POWER = MAX_SPEED * 1.1;
@@ -69,9 +60,8 @@ module.exports = function () {
 		// The outer fence and scenery extend beyond the driveable grass.
 		surroundings = Game.createSprite({ sheet: sheet('racing-verge', 1024, 1024), zIndex: -1 });
 		view.add(surroundings);
-		addMap(oval, 0, sheet('track', 256, 256));
-		addMap(circuit, origins[1], sheet('racing-circuit', 512, 512));
-		addMap(circuit.sweeping, origins[2], sheet('racing-sweeping', 1024, 1024));
+		addMap(circuit, origins[0], sheet('racing-circuit', 512, 512));
+		addMap(circuit.sweeping, origins[1], sheet('racing-sweeping', 1024, 1024));
 		var flags = sheet('racing-gate', 384, 96);
 		// Reuse the same markers when changing tracks.
 		var count = Math.max.apply(null, tracks.map(function (map) { return map.checkpoints.length; }));
@@ -81,10 +71,6 @@ module.exports = function () {
 			view.add(marker);
 		}
 		placeGates();
-		// A half-lane of gravel lets you choose your line on the top straight.
-		var patch = oval.gravel;
-		view.add(Game.createSprite({ sheet: sheet('racing-gravel', 96, 24),
-			x: patch.x + patch.width / 2, y: patch.y + patch.height / 2, width: patch.width, height: patch.height, zIndex: 1 }));
 		car = Game.createSprite({
 			sheet: sheet('car', 64, 64), x: track.startX, y: track.startY, rotation: 90, zIndex: 10,
 			width: CAR_SIZE, height: CAR_SIZE, pixelSnap: true,
@@ -115,17 +101,6 @@ module.exports = function () {
 		terrain(track.startX, track.startY, Math.PI / 2);
 		previous = { x: car.x, y: car.y };
 		timer = view.every(60, tick);
-	}
-
-	// Signed distance from the edge of a rounded rectangle, positive outside.
-	// These two outlines match the outer verge and the island in track.png.
-	function distance(x, y, halfWidth, halfHeight, radius) {
-		var dx = Math.abs(x - 512) - halfWidth + radius;
-		var dy = Math.abs(y - 512) - halfHeight + radius;
-		return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(0, Math.max(dx, dy)) - radius;
-	}
-	function ovalDepth(x, y) {
-		return Math.max(distance(x, y, 460, 460, 104), -distance(x, y, 204, 172, 64));
 	}
 
 	// A controlled comparison of Racer's suspension damage, independent of tire wear.

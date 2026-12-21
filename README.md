@@ -1101,12 +1101,14 @@ Run the launcher layout check with
 
 ### Racing Advanced
 
-Start with the same arrows, GAS and BRK as Racing. On the 1024 × 1024 oval,
-both demos share engine power, default top speed and wheelbase on asphalt
-without turbo. Racing Advanced uses `grip: 5` to reduce sideways slip and
+Start with the same arrows, GAS and BRK as Racing. The original oval
+is available in Racing. Racing Advanced opens on a circuit with S-bends
+and hairpins. Its engine power, default top speed and wheelbase on dry
+asphalt match Racing on a 1024 × 1024 surface without turbo.
+Racing Advanced uses `grip: 5` to reduce sideways slip and
 `maxLateralAcceleration: 1680` for wider turns at high speed.
 Switch to **Wheel** or **Pedal** independently to compare inputs. Selecting a different track
-starts a fresh run and keeps the controls you chose. All three tracks use the
+starts a fresh run and keeps the controls you chose. Both tracks use the
 same car and default top speed of 819.2 world pixels per second at any zoom.
 
 Tap **Max 100%** to lower the limit in five-point steps to 50%, then return to 100%.
@@ -1114,13 +1116,13 @@ The percentage limits top speed independently of throttle. It takes effect
 during the run and stays selected across resets and track changes until
 you close the demo. Engine power, steering and grip stay the same. Lower
 surface limits still apply. Turbo temporarily raises the selected limit by 45%.
-Try **Max 75%** with the arrows on Track 2 to practice the hairpins.
+Try **Max 75%** with the arrows on Track 1 to practice the hairpins.
 
 Tap **Closer** for a tighter view, **Full track** to see the entire circuit
 and **Zoom in** to follow the car again. Switching views keeps your inputs, turbo and lap progress.
 The selected view stays active across resets and track changes.
 
-All three tracks start with the same follow view and fixed orientation. Native
+Both tracks start with the same follow view and fixed orientation. Native
 `follow` margins let the car move near the center of the play area.
 The camera eases into turns and looks ahead in the direction of travel.
 Resetting or switching tracks frames the starting line immediately.
@@ -1151,9 +1153,7 @@ Use **Full track** to find it, then drive through it in the indicated
 direction. You keep the checkpoints already earned. Each checkpoint and
 the finish line allow half a car width beyond the edge of the road.
 
-- **Track 1** is the original oval. Pass the right checkpoint, three across
-  the top and one on the left (five in total).
-- **Track 2** is a 2048 × 2048 circuit. Follow the arrows through
+- **Track 1** is a 2048 × 2048 circuit. Follow the arrows through
   the S-bends on the right, the top straight and the two opposing hairpins.
   Nine checkpoints cover the S-bends, the top straight, the hairpins,
   the westbound straight after the second hairpin and the final turn.
@@ -1161,7 +1161,7 @@ the finish line allow half a car width beyond the edge of the road.
   share the centerline in `example/racing-circuit.js`. At low speed, the
   tightest turns (226 px radius) need about 16° of front wheel angle,
   or 107° on the steering wheel. Slow down before entering the hairpins.
-- **Track 3** is a 4096 × 4096 circuit with longer straights and sweeping
+- **Track 2** is a 4096 × 4096 circuit with longer straights and sweeping
   bends. Follow the right-hand S, cross the top straight, then take the
   left-side offset into the final bend. Six checkpoints cover these sections.
   The 360 px wide road has centerline
@@ -1226,7 +1226,7 @@ separate loops. Turbo and completed laps trigger one-shot effects. Run
 
 Run `node --test tests/example-input/racing.test.js` for the control and race
 tests. The assets are included. To regenerate the checkpoint markers, wheel, gravel, trackside
-scenery, Tracks 2 and 3 and Android string resources, run
+scenery, both circuits and Android string resources, run
 `node tools/racing-assets.js` with `rsvg-convert` installed.
 
 ## Names and percentages

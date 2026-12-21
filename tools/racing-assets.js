@@ -56,7 +56,6 @@ for (let i = 0; i < 480; i++) {
 	gravel += '<rect x="' + random(96) + '" y="' + random(24) + '" width="2" height="1" fill="' +
 		['#97613a', '#deab64', '#efc37a', '#a97144'][random(4)] + '"/>';
 }
-render('racing-gravel', 96, 24, gravel);
 
 // Each texture pixel covers four world pixels, on both circuits.
 const circuit = require('../example/racing-circuit');
