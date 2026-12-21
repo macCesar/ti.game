@@ -671,6 +671,10 @@ physical normal velocity, so they do not generate `solidimpact` by themselves.
   ledge. It works for solids, for `collidesWith` overlap, for `raycast` and
   under `swept: true`, and the debug overlay draws the turned box. Plain
   `'rect'` is still the default, so nothing that exists moves differently.
+  Two rotated rectangles with `solidMode: 'push'` and reciprocal
+  `solidWith` groups share separation and momentum along the contact
+  normal according to mass. For a car use the full body width and length.
+  The impact changes velocity without imposing a steering angle.
   `circles.js` puts a `'rotatedRect'` diamond next to a plain rect and a
   circle; `slopes.js` rides two shapes down a tilted ramp.
 - `hitboxShape: 'circle'` makes the hitbox a circle (radius = half the
@@ -1440,7 +1444,7 @@ device test as well.
 | `impactThreshold` | Minimum compensated relative normal speed in px/s for this receiver's `solidimpact` event (default 40, minimum 0). The pair rearms only after more than 100 ms of confirmed separation in game time; thresholds and gates are independent on both participants |
 | `oneWay` | As a solid: catches landings on the top edge only — pass-through from below and sideways |
 | `carryRiders` | As a solid: riders inherit this sprite's movement (default true); false for world-scroll terrain |
-| `solidMode` | As a solid: `'block'` (default — an immovable wall, what every solid did before this existed), `'contain'` (inward circular boundary: matched circles are kept *inside* its circumference instead of outside — drums, bowls, lottery cages) or `'push'` (a body in its own right: a matched circle and this one share the separation and exchange momentum along the contact normal, weighted by `mass`). The last two are circle-on-circle only, and unknown values fall back to `'block'`. `'push'` is the only one that needs agreement: **both** sprites must be `'push'` with circle hitboxes and **each must list the other's `collisionGroup`** in its own `solidWith`, or the pair falls back to one body shoving an immovable one. `'contain'` is one-directional — only the ball lists the drum |
+| `solidMode` | As a solid: `'block'` (default — an immovable wall, what every solid did before this existed), `'contain'` (inward circular boundary: matched circles are kept *inside* its circumference instead of outside — drums, bowls, lottery cages) or `'push'` (a body in its own right: a matched body and this one share the separation and exchange momentum along the contact normal, weighted by `mass`). Containment requires two circles. Unknown values fall back to `'block'`. For bilateral push, **both** sprites must be `'push'` with matching hitboxes (two circles or two rotated rectangles) and **each must list the other's `collisionGroup`** in its own `solidWith`, or the pair falls back to one body shoving an immovable one. `'contain'` is one-directional — only the ball lists the drum |
 
 #### Collision
 

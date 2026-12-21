@@ -1867,7 +1867,7 @@ public class Scene
 	}
 
 	/**
-	 * Bilateral circle solids: a pair that lists each other's groups and
+	 * Bilateral circle or oriented box solids: a pair that lists each other's groups and
 	 * whose sprites are both in `solidMode: 'push'` is resolved once, not
 	 * once per direction. Separation and the closing part of the relative
 	 * velocity are shared by inverse mass — for two equal circles with
@@ -1886,7 +1886,7 @@ public class Scene
 		for (int i = 0; i < n; i++) {
 			Sprite a = tagged.get(i);
 			Set<String> ga = a.solidWith;
-			if (!a.circleHitbox || !a.visible || ga == null || ga.isEmpty()
+			if ((!a.circleHitbox && !a.obbHitbox) || !a.visible || ga == null || ga.isEmpty()
 					|| a.solidMode != Sprite.SOLID_PUSH) {
 				continue;
 			}
@@ -1896,26 +1896,37 @@ public class Scene
 				if (b.taggedIndex <= i || !bilateralPair(a, b, ga)) {
 					continue;
 				}
-				a.hitCenter(centerA);
-				shiftedHitCenter(b, periodicOffsetX(a, b), centerB);
-				float dx = centerA[0] - centerB[0];
-				float dy = centerA[1] - centerB[1];
-				float sum = a.hitRadius() + b.hitRadius();
-				float d2 = dx * dx + dy * dy;
-				if (d2 >= sum * sum) {
-					continue;
-				}
 				float nx, ny, penetration;
-				if (d2 > 1e-6f) {
-					float d = (float) Math.sqrt(d2);
-					nx = dx / d;
-					ny = dy / d;
-					penetration = sum - d;
+				if (a.obbHitbox) {
+					a.hitBox(boxA);
+					shiftedHitBox(b, periodicOffsetX(a, b), boxB);
+					if (!obbVsObb(boxA, boxB, contact)) {
+						continue;
+					}
+					nx = contact[0];
+					ny = contact[1];
+					penetration = contact[2];
 				} else {
-					// concentric — the geometry carries no direction
-					nx = 0f;
-					ny = -1f;
-					penetration = sum;
+					a.hitCenter(centerA);
+					shiftedHitCenter(b, periodicOffsetX(a, b), centerB);
+					float dx = centerA[0] - centerB[0];
+					float dy = centerA[1] - centerB[1];
+					float sum = a.hitRadius() + b.hitRadius();
+					float d2 = dx * dx + dy * dy;
+					if (d2 >= sum * sum) {
+						continue;
+					}
+					if (d2 > 1e-6f) {
+						float d = (float) Math.sqrt(d2);
+						nx = dx / d;
+						ny = dy / d;
+						penetration = sum - d;
+					} else {
+						// concentric — the geometry carries no direction
+						nx = 0f;
+						ny = -1f;
+						penetration = sum;
+					}
 				}
 				// Share the separation by inverse mass instead of moving one
 				// body all of it: the lighter body gives way
@@ -1950,20 +1961,21 @@ public class Scene
 		}
 	}
 
-	/** Both circles, both visible, both in push mode, and each listing the
+	/** Matching circles or oriented boxes, both visible, both in push mode, and each listing the
 	 *  other's group. Anything less falls through to the ordinary one-sided
 	 *  resolver, so `solidWith` keeps its old meaning by default — including
 	 *  a one-way pairing, where only one side names the other. */
 	private boolean bilateralPair(Sprite a, Sprite b, Set<String> ga)
 	{
-		if (!a.circleHitbox || !a.visible || a.solidMode != Sprite.SOLID_PUSH) {
+		if (!a.visible || a.solidMode != Sprite.SOLID_PUSH) {
 			return false;
 		}
-		if (!b.circleHitbox || !b.visible || b.solidMode != Sprite.SOLID_PUSH) {
+		if (!b.visible || b.solidMode != Sprite.SOLID_PUSH) {
 			return false;
 		}
 		Set<String> gb = b.solidWith;
-		return ga != null && gb != null
+		return ((a.circleHitbox && b.circleHitbox) || (a.obbHitbox && b.obbHitbox))
+			&& ga != null && gb != null
 			&& a.collisionGroup != null && b.collisionGroup != null
 			&& ga.contains(b.collisionGroup) && gb.contains(a.collisionGroup);
 	}
@@ -2005,6 +2017,9 @@ public class Scene
 				String group = solid.collisionGroup;
 				if (solid == s || group == null || !solid.visible || !groups.contains(group)) {
 					continue;
+				}
+				if (s.obbHitbox && bilateralPair(s, solid, groups)) {
+					continue; // already resolved once as a pair
 				}
 				// Bounciness belongs to the contact, not to one side of it: the
 				// springier of the two surfaces wins, the way Box2D mixes it.
