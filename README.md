@@ -285,6 +285,26 @@ inherited a 1× simulator limit from OpenGL ES and enlarged that image.
 Check the installed binary before comparing screenshots. Measure performance
 on physical hardware. Controlled performance comparisons remain pending.
 
+Open **Display scale** in the iOS Simulator. The top label shows the
+drawable size. Tap a brick and check that the crosshair lands on it.
+The texture repeats at its native resolution. Compare the same device
+profile across builds. No new scale setting is required. With the default
+camera, use surface pixels directly for the target sprite.
+
+```js
+view.addEventListener('resize', e => {
+    target.x = e.width / 2;
+    target.y = e.height / 2;
+});
+view.addEventListener('tap', e => {
+    target.x = Math.round(e.x);
+    target.y = Math.round(e.y);
+});
+```
+
+See `example/display-scale.js`. The same demo runs on Android for
+comparison. The drawable change applies only to the iOS Simulator.
+
 ## Building blocks
 
 ### Show and animate things
@@ -1023,6 +1043,7 @@ a feature set — find the one closest to your game and start there. Shared help
 | `particles.js` | Continuous and burst emitters, a sprite target and HUD telemetry |
 | `rhythm.js` | Pooled notes, native velocity, view `press` controls and audio feedback |
 | `camera.js` | Two-axis follow with look-ahead, bounds, `zoomTo`, shake, camera effects, parallax and a `topRight` HUD |
+| `display-scale.js` | Read surface dimensions and tap to place a pixel-aligned target |
 | `rope.js` | A rope pinned to a sprite and a fixed-head rope with a tail weight |
 | `flip.js` | Draw-only flips driven by direction and inverted gravity |
 | `hitbox.js` | Global and per-sprite debug overlays with per-axis hitbox correction |
