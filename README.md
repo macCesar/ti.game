@@ -133,6 +133,49 @@ that moves a sprite, look for the native feature that does it instead
 (an AI choosing where to go, autofire) are fine — see the volley and
 asteroids demos.
 
+### Try a motion recording
+
+Open **Motion replay**. Tap **Record track** and drag the ship for four
+seconds. Cross the middle of the view from left to right to see the latest
+crossing time. Follow the cyan ghost, then tap **Replay** to use the saved
+segment again. The example keeps it in memory until resize or close. Store
+the returned string and duration together to replay it in another session.
+
+```js
+// Add source and ghost to the view first. Only source accepts input.
+if (view.beginMotionTrack(source, 2048)) {
+    view.after(4000, function () {
+        const time = view.motionTrackTime();
+        const data = view.splitMotionTrack(time, true);
+        if (data && view.playMotionTrack(ghost, -1, data, Math.round(time))) {
+            view.after(Math.ceil(time), () => view.endMotionTrack());
+        } else {
+            view.endMotionTrack();
+        }
+    });
+}
+```
+
+For a one-off comparison, tap **Compare**. Drag the ship for the first
+pass and try to match it on the second. The demo reports the CSV row
+count. It does not write the trace to disk.
+
+```js
+if (view.startMotionCapture(source, 2048)) {
+    view.after(4000, function () {
+        if (!view.playMotionCapture(ghost, -1)) return view.endMotionCapture(false);
+        view.after(4000, function () {
+            const csv = view.endMotionCapture(true);
+            if (csv) Ti.API.info(csv.length);
+        });
+    });
+}
+```
+
+See `example/motion-replay.js` for cancellation on resize, restart and
+close. The two APIs share a scene clock and cannot record simultaneously.
+The method reference under **Building blocks** covers limits and return values.
+
 ### Coordinates
 
 Top-left origin, y-down, in surface **pixels** — touch coordinates map
@@ -1067,6 +1110,7 @@ a feature set — find the one closest to your game and start there. Shared help
 | `text.js` | Screen-fixed HUD, world labels, text buttons, wrapping and attachment |
 | `swept.js` | Fast bullets with and without continuous collision |
 | `path.js` | Looped/smoothed paths, one-shot paths and animation chains |
+| `motion-replay.js` | Drag a ship, replay a saved segment or compare a live pass with its ghost |
 | `raycast.js` | Line of sight, ledge probes and tap-fired hitscan |
 | `queries.js` | `spritesInRect` under a draggable scanner, `spriteAt` picks and `spritesNear` blasts |
 | `zones.js` | `collision`/`collisionend`, a pressure plate and contact removal |

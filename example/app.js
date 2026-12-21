@@ -53,6 +53,7 @@ var demos = [
 	{ title: 'Flip', start: require('/flip') },
 	{ title: L('demo_hitbox'), start: require('/hitbox') },
 	{ title: 'Maze (A*)', start: require('/maze') },
+	{ title: L('motion_title'), start: require('/motion-replay') },
 	{ title: L('demo_particles'), start: require('/particles') },
 	{ title: 'Path & chain', start: require('/path') },
 	{ title: 'Platformer', start: require('/platformer') },
