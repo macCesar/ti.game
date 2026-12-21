@@ -1,6 +1,6 @@
 // Native Titanium controls sit over the GL view. The touch surface stays
 // still while its child rotates, so event coordinates never rotate with it.
-module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, setSpeedLimit, toggleSuspension) {
+module.exports = function (win, car, reset, turbo, toggleCamera, setSpeedLimit, toggleSuspension) {
 	var analog = false, wheel = false;
 	var lock = 120, diameter = 0, last, centerGrip, angle = 0, pressing = false;
 	var android = Ti.Platform.osname === 'android';
@@ -29,16 +29,6 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 	road.addEventListener('click', toggleSuspension);
 	var warning = label(L('ra_missed_gate'), gold, '#101a2c');
 	warning.touchEnabled = warning.visible = false;
-	var tracks = [label(L('ra_track_one'), '#101a2c', aqua), label(L('ra_track_two'), '#ffffff', blue)];
-	tracks.forEach(function (button, index) {
-		button.addEventListener('click', function () {
-			selectTrack(index + 1);
-			tracks.forEach(function (tab) {
-				tab.backgroundColor = tab === button ? aqua : blue;
-				tab.color = tab === button ? '#101a2c' : '#ffffff';
-			});
-		});
-	});
 	var camera = label(L('ra_close_view'), aqua, blue);
 	camera.addEventListener('click', function () {
 		var mode = toggleCamera();
@@ -259,13 +249,9 @@ module.exports = function (win, car, reset, turbo, selectTrack, toggleCamera, se
 			box(item, cursor + width / 2, top + 15, width, 26);
 			cursor += width;
 		});
-		cursor = start;
-		tracks.concat(camera, limit).forEach(function (item, i, buttons) {
-			var width = hudWidth / buttons.length;
-			item.font = font;
-			box(item, cursor + width / 2, top + 50, width - 5, 40);
-			cursor += width;
-		});
+		var actionWidth = Math.min(hudWidth / 2 - 5, 150);
+		box(camera, w / 2 - (actionWidth + 6) / 2, top + 50, actionWidth, 40);
+		box(limit, w / 2 + (actionWidth + 6) / 2, top + 50, actionWidth, 40);
 		box(dial, x, y, size, size);
 		contact.borderRadius = size / 2;
 		box(degrees, x, y, 54, 24);

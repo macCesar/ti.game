@@ -57,9 +57,9 @@ for (let i = 0; i < 480; i++) {
 		['#97613a', '#deab64', '#efc37a', '#a97144'][random(4)] + '"/>';
 }
 
-// Each texture pixel covers four world pixels, on both circuits.
+// Each texture pixel covers four world pixels.
 const circuit = require('../example/racing-circuit');
-function renderCircuit(name, circuit, arrows) {
+function renderCircuit(arrows) {
 	const pixels = circuit.size / 4;
 	const density = (circuit.size / 2048) ** 2;
 	const route = circuit.line.map(p => p.map(Math.round).join(',')).join(' ');
@@ -97,14 +97,14 @@ function renderCircuit(name, circuit, arrows) {
 		art += `<path transform="translate(${x} ${y}) rotate(${angle})" d="M-40 -36L-10 0L-40 36M6 -36L36 0L6 36"
 			fill="none" stroke="#ffcf64" stroke-width="15" stroke-linejoin="round"/>`;
 	}
-	render(name, pixels, pixels, art + '</g>');
+	render('racing-circuit', pixels, pixels, art + '</g>');
 }
 
-renderCircuit('racing-circuit', circuit, [[1250, 1816, 0], [1456, 980, -90], [840, 232, 180],
+renderCircuit([[1250, 1816, 0], [1456, 980, -90], [840, 232, 180],
 	[666, 684, 0], [700, 1136, 180], [218, 1476, 90]]);
-renderCircuit('racing-sweeping', circuit.sweeping, [[2440, 3696, 0], [3600, 2796, -90],
-	[3300, 1896, -90], [3600, 996, -90], [1740, 346, 180], [400, 1196, 90], [740, 2500, 90]]);
 
+// Give the scenery its own seed so changes to the road leave the trees in place.
+seed = 2028955321;
 // The middle 512 px sit under the active map. The rail meets the solid perimeter.
 let verge = `<defs>
  <pattern id="turf" width="64" height="64" patternUnits="userSpaceOnUse">
