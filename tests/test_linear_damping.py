@@ -177,7 +177,9 @@ def run(java_template=JAVA, objc_template=OBJC):
     failures = []
     with tempfile.TemporaryDirectory(prefix='ti-game-damping-') as directory:
         folder = Path(directory)
-        java = java_template.replace('UPDATE', method('android/src/ti/game/engine/Sprite.java', 'public void update(float dt)')).replace('CAR', method('android/src/ti/game/engine/Sprite.java', 'private void updateCar(float dt)'))
+        sprite = 'android/src/ti/game/engine/Sprite.java'
+        car = method(sprite, 'private static double corneringTraction(') + '\n' + method(sprite, 'private void updateCar(float dt)')
+        java = java_template.replace('UPDATE', method(sprite, 'public void update(float dt)')).replace('CAR', car)
         source = (ROOT / 'android/src/ti/game/engine/Sprite.java').read_text()
         java = java.replace('FINISH', method('android/src/ti/game/engine/Sprite.java', 'void finishDamping(') if 'void finishDamping(' in source else 'void finishDamping(){}')
         (folder / 'DampingCheck.java').write_text(java)
@@ -186,7 +188,9 @@ def run(java_template=JAVA, objc_template=OBJC):
         if platform.system() == 'Darwin':
             fields = 'x y velocityX velocityY rotation angularVelocity thrust gravity gravityX linearDamping maxSpeed throttle enginePower steering turnRate grip drag skidThreshold frameAccelX frameAccelY frameDeltaX frameDeltaY wrapShift wrapX flashRemaining maxFallSpeed'.split()
             objc = objc_template.replace('FLOATS', '\n'.join('@property float '+f+';' for f in fields)).replace('BOOLS', '\n'.join('@property BOOL '+f+';' for f in 'carMode skidMarks drifting wrapWorldX screenFixed'.split()))
-            objc = objc.replace('UPDATE', method('ios/Classes/TGSprite.m', '- (void)update:(float)dt')).replace('CAR', method('ios/Classes/TGSprite.m', '- (void)updateCar:(float)dt'))
+            sprite = 'ios/Classes/TGSprite.m'
+            car = method(sprite, 'static double TGCorneringTraction(') + '\n' + method(sprite, '- (void)updateCar:(float)dt')
+            objc = objc.replace('UPDATE', method(sprite, '- (void)update:(float)dt')).replace('CAR', car)
             source = (ROOT / 'ios/Classes/TGSprite.m').read_text()
             objc = objc.replace('FINISH', method('ios/Classes/TGSprite.m', '- (void)finishDamping') if '- (void)finishDamping' in source else '- (void)finishDamping{}')
             (folder / 'DampingCheck.m').write_text(objc)

@@ -127,6 +127,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer
 	 */
 	private boolean inView(Sprite s, float left, float top, float right, float bottom)
 	{
+		if (!s.visible || !(s.effectiveOpacity() > 0f)) return false;
 		float w = s.drawWidth() * Math.abs(s.scaleX);
 		float h = s.drawHeight() * Math.abs(s.scaleY);
 		float rx = Math.max(s.anchorX, 1f - s.anchorX) * w;
@@ -141,6 +142,11 @@ public class SceneRenderer implements GLSurfaceView.Renderer
 		float x = batch.parallaxX(s);
 		float y = batch.parallaxY(s);
 		return x + r >= left && x - r <= right && y + r >= top && y - r <= bottom;
+	}
+
+	private static boolean isLightSource(int mode)
+	{
+		return mode == SpriteBatch.BLEND_LIGHT || mode == SpriteBatch.BLEND_LIGHT_ACCENT;
 	}
 
 	private void beginWorld(float left, float top, float scale, float visibleW)
@@ -239,8 +245,9 @@ public class SceneRenderer implements GLSurfaceView.Renderer
 		boolean hasLight = false;
 		for (Sprite s : sprites) {
 			ensureSheetLoaded(s.sheet);
-			if ((s.blendMode == SpriteBatch.BLEND_LIGHT || s.blendMode == SpriteBatch.BLEND_LIGHT_ACCENT) && s.visible && s.effectiveOpacity() > 0f
-				&& inView(s, left, top, right, bottom)) hasLight = true;
+			if (!hasLight && isLightSource(s.blendMode) && inView(s, left, top, right, bottom)) {
+				hasLight = true;
+			}
 		}
 		for (ParticleEmitter e : emitters) {
 			ensureSheetLoaded(e.sheet);
@@ -268,9 +275,11 @@ public class SceneRenderer implements GLSurfaceView.Renderer
 			beginWorld(left, top, scale, visibleW);
 			batch.maskPass = true;
 			for (Sprite s : sprites) {
-				if (((s.blendMode == SpriteBatch.BLEND_LIGHT || s.blendMode == SpriteBatch.BLEND_LIGHT_ACCENT) || s.blendMode == SpriteBatch.BLEND_LIT_COVER)
-					&& s.visible && s.effectiveOpacity() > 0f
-					&& inView(s, left, top, right, bottom)) batch.draw(s);
+				int mode = s.blendMode;
+				if ((isLightSource(mode) || mode == SpriteBatch.BLEND_LIT_COVER)
+						&& inView(s, left, top, right, bottom)) {
+					batch.draw(s);
+				}
 			}
 			batch.end();
 			batch.maskPass = false;
@@ -306,7 +315,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer
 			while (nextRope < ropes.size() && ropes.get(nextRope).zIndex < s.zIndex) {
 				ropes.get(nextRope++).draw(batch);
 			}
-			if (s.visible && s.effectiveOpacity() > 0f && inView(s, left, top, right, bottom)) {
+			if (inView(s, left, top, right, bottom)) {
 				visibleSprites++;
 				batch.draw(s);
 			}

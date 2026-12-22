@@ -19,6 +19,22 @@ cases = r"""
     else check(ABS(previous) > .01 && ABS(previous + s.rotation) < .001, "mirrored yaw");
    }
   }
+  {
+   NEW_CAR
+   s.velocityY = -150;
+   s.throttle = 1;
+   s.wheelContacts = LEFT_CONTACT;
+   STEP
+   s.carMode = false;
+   STEP
+   s.carMode = true;
+   s.wheelContacts = EVEN_CONTACT;
+   s.rotation = 0;
+   s.velocityX = 0;
+   s.velocityY = -150;
+   STEP
+   check(ABS(s.rotation) < .001, "no residual yaw after leaving car mode");
+  }
   for (int side = -1; side <= 1; side += 2) {
    for (int speed = 248; speed <= 360; speed += 112) {
     NEW_CAR

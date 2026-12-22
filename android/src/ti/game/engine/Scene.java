@@ -96,13 +96,7 @@ public class Scene
 			if (shown) {
 				while (cursor + STRIDE < count && points[cursor + STRIDE] <= elapsed) cursor += STRIDE;
 				int a = cursor, b = Math.min(a + STRIDE, count - STRIDE);
-				double t = b == a ? 0 : (elapsed - points[a]) / (points[b] - points[a]);
-				target.x = (float) (points[a + 1] + (points[b + 1] - points[a + 1]) * t);
-				target.y = (float) (points[a + 2] + (points[b + 2] - points[a + 2]) * t);
-				target.rotation = (float) MotionTrack.angle(points[a + 3], points[b + 3], t);
-				int z = (int) points[a + 8] + zOffset;
-				reordered = target.zIndex != z;
-				if (reordered) target.zIndex = z;
+				reordered = MotionTrack.applyPose(target, points, a, b, elapsed, (int) points[a + 8] + zOffset);
 			}
 			target.visible = shown;
 			sample(comparison, observed, elapsed);
@@ -139,6 +133,14 @@ public class Scene
 	}
 
 	private volatile MotionTrack track;
+
+	public static final int MAX_MOTION_DATA_LENGTH = MotionTrack.MAX_ENCODED_LENGTH;
+
+	private boolean canReplay(Sprite source, Sprite target)
+	{
+		return target != null && target != source && target.scene == this && !target.carMode
+			&& target.collisionGroup == null && target.attachTarget == null;
+	}
 
 	public boolean beginMotionTrack(Sprite source, int capacity)
 	{
@@ -178,8 +180,7 @@ public class Scene
 	{
 		double[] decoded = MotionTrack.decode(data, duration);
 		synchronized (lock) {
-			if (track == null || decoded == null || target == null || target == track.source ||
-					target.scene != this || target.carMode || target.collisionGroup != null || target.attachTarget != null) return false;
+			if (track == null || decoded == null || !canReplay(track.source, target)) return false;
 			track.play(target, offset, decoded);
 			return true;
 		}
@@ -209,8 +210,7 @@ public class Scene
 		synchronized (lock) {
 			MotionCapture take = motion;
 			if (take == null || take.target != null || take.count == 0 || take.count == take.points.length || take.overflow ||
-				target == null || target == take.source || target.scene != this || target.carMode ||
-				target.collisionGroup != null || target.attachTarget != null) return false;
+				!canReplay(take.source, target)) return false;
 			take.zOffset = zOffset;
 			take.target = target;
 			return true;
@@ -224,7 +224,7 @@ public class Scene
 			take = motion;
 			if (take == null) return null;
 			motion = null;
-			if (take.target != null) take.target.visible = false;
+			if (take.target != null && take.target.scene == this) take.target.visible = false;
 		}
 		return exportTrace && !take.overflow ? take.trace() : null;
 	}
@@ -727,6 +727,14 @@ public class Scene
 		zOrderDirty = true;
 		if (followTarget == sprite) {
 			followTarget = null; // the camera must not chase (or retain) a sprite that left
+		}
+		// Detach before a removed sprite can be reused, even while paused.
+		if (track != null) {
+			if (track.source == sprite) endMotionTrack();
+			else if (track.target == sprite) track.hide();
+		}
+		if (motion != null && (motion.source == sprite || motion.target == sprite)) {
+			endMotionCapture(false);
 		}
 		sprite.markImpactGatesStale();
 		sprite.scene = null;
@@ -1449,6 +1457,14 @@ public class Scene
 			aabbB[0] - hw, aabbB[1] - hh, aabbB[2] + hw, aabbB[3] + hh);
 	}
 
+	// Populate the shared contact normal and penetration for either resolver.
+	private boolean boxContact(Sprite a, Sprite b, float bOffsetX)
+	{
+		a.hitBox(boxA);
+		shiftedHitBox(b, bOffsetX, boxB);
+		return obbVsObb(boxA, boxB, contact);
+	}
+
 	/** Shape-aware overlap test (rect/rect, circle/circle, circle/rect,
 	 *  and either of those against a rect that turns with its sprite). */
 	private boolean shapesOverlap(Sprite a, Sprite b, float bOffsetX)
@@ -1462,9 +1478,7 @@ public class Scene
 				// overlap only needs the yes/no, so the contact normal is moot here
 				return circleVsObb(centerA[0], centerA[1], circle.hitRadius(), boxB, 0f, 0f, contact);
 			}
-			a.hitBox(boxA);
-			shiftedHitBox(b, bOffsetX, boxB);
-			return obbVsObb(boxA, boxB, contact);
+			return boxContact(a, b, bOffsetX);
 		}
 		if (a.circleHitbox && b.circleHitbox) {
 			a.hitCenter(centerA);
@@ -1552,8 +1566,7 @@ public class Scene
 			synchronized (lock) {
 				MotionCapture take = motion;
 				if (take != null && (take.source.scene != this || (take.target != null && take.target.scene != this))) {
-					if (take.target != null) take.target.visible = false;
-					motion = null;
+					endMotionCapture(false);
 				} else if (take != null && take.step(physicsTime)) {
 					zOrderDirty = true;
 				}
@@ -2113,9 +2126,7 @@ public class Scene
 				}
 				float nx, ny, penetration;
 				if (a.obbHitbox) {
-					a.hitBox(boxA);
-					shiftedHitBox(b, periodicOffsetX(a, b), boxB);
-					if (!obbVsObb(boxA, boxB, contact)) {
+					if (!boxContact(a, b, periodicOffsetX(a, b))) {
 						continue;
 					}
 					nx = contact[0];
@@ -2249,9 +2260,7 @@ public class Scene
 					// tilted platform pushes along its own face — which is
 					// what lets a rider slide down a slope instead of
 					// standing on an invisible ledge.
-					s.hitBox(boxA);
-					shiftedHitBox(solid, solidOffsetX, boxB);
-					if (!obbVsObb(boxA, boxB, contact)) {
+					if (!boxContact(s, solid, solidOffsetX)) {
 						continue;
 					}
 					float nx = contact[0];

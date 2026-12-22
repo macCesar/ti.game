@@ -626,6 +626,8 @@ public class Sprite
 		float startVelocityY = velocityY;
 		if (carMode) {
 			updateCar(dt);
+		} else if (contactYaw != 0.0f) {
+			contactYaw = 0.0f;
 		}
 		if (angularVelocity != 0f) {
 			rotation += angularVelocity * dt;
@@ -777,6 +779,15 @@ public class Sprite
 		}
 	}
 
+	private static double corneringTraction(double load)
+	{
+		// Smooth the transition from full grip to the acceleration cap over 80–120% load.
+		final double transition = 0.2;
+		if (load <= 1.0 - transition) return 1.0;
+		double margin = Math.max(0.0, 1.0 + transition - load);
+		return (1.0 - margin * margin / (4.0 * transition)) / load;
+	}
+
 	/**
 	 * Arcade top-down car model. Velocity is split into forward and lateral
 	 * components along the car's heading; the engine accelerates forward,
@@ -790,8 +801,8 @@ public class Sprite
 		double rad = Math.toRadians(rotation);
 		float fwdX = (float) Math.sin(rad);
 		float fwdY = -(float) Math.cos(rad);
-		float rightX = (float) Math.cos(rad);
-		float rightY = (float) Math.sin(rad);
+		float rightX = -fwdY;
+		float rightY = fwdX;
 
 		float vForward = velocityX * fwdX + velocityY * fwdY;
 		float vLateral = velocityX * rightX + velocityY * rightY;
@@ -811,6 +822,9 @@ public class Sprite
 		float[] wheels = wheelContacts;
 		if (wheels != null && base > 0.0f) {
 			// FL, FR, RL, RR. Sum equal quarter loads and moments about the center.
+			// Lever arms in wheelbase units. Assume a track width of 70% of the wheelbase.
+			final float halfTrack = 0.35f, halfWheelbase = 0.5f;
+			final float maxYawRate = 5.0f, yawDamping = 1.1f; // rad/s and 1/s
 			float drive = 0, rolling = 0, adhesion = 0, torque = 0;
 			int pedal = motor * vForward < 0 ? 1 : 0;
 			for (int k = 0; k < 16; k += 4) {
@@ -822,15 +836,17 @@ public class Sprite
 				drive += power;
 				rolling += loss;
 				adhesion += friction;
-				torque -= side * 0.35f * (power - loss * vForward)
-					+ axle * 0.5f * friction * grip * vLateral;
+				torque -= side * halfTrack * (power - loss * vForward)
+					+ axle * halfWheelbase * friction * lateral * vLateral;
 			}
 			motor = drive * 0.25f;
 			resistance = rolling * 0.25f;
-			lateral *= adhesion * 0.25f;
-			limit *= Math.max(0.05f, adhesion * 0.25f);
-			contactYaw = Math.max(-5.0f, Math.min(5.0f,
-				(contactYaw + torque * dt / base) / (1.0f + (1.1f + lateral) * dt)));
+			float meanGrip = adhesion * 0.25f;
+			lateral *= meanGrip;
+			// Keep a small steering budget on ice. A zero limit disables the cap.
+			limit *= Math.max(0.05f, meanGrip);
+			contactYaw = Math.max(-maxYawRate, Math.min(maxYawRate,
+				(contactYaw + torque * dt / base) / (1.0f + (yawDamping + lateral) * dt)));
 			if (Math.abs(vForward) + Math.abs(vLateral) < 0.1f) contactYaw = 0;
 		} else {
 			contactYaw = 0;
@@ -860,10 +876,8 @@ public class Sprite
 				}
 				double yaw = vForward * Math.tan(angle) / base;
 				double load = Math.abs(yaw) * speed / limit;
-				if (load > 0.8 || oldLateral != 0f) {
-					// Round the corner of min(load, 1) between 80% and 120%.
-					double margin = Math.max(0.0, 1.2 - load);
-					double traction = load <= 0.8 ? 1.0 : (1.0 - margin * margin / 0.8) / load;
+				double traction = corneringTraction(load);
+				if (traction < 1.0 || oldLateral != 0.0f) {
 					yaw *= traction;
 
 					// The tires transmit only part of the body's turn to the
@@ -891,7 +905,7 @@ public class Sprite
 
 		if (contactYaw != 0) {
 			float twist = contactYaw * dt;
-			rotation += twist * 57.29578f;
+			rotation += (float) Math.toDegrees(twist);
 			// Body rotation must not instantly rotate the momentum.
 			float c = (float) Math.cos(twist), s = (float) Math.sin(twist);
 			float forward = vForward;
@@ -908,8 +922,8 @@ public class Sprite
 		rad = Math.toRadians(rotation);
 		fwdX = (float) Math.sin(rad);
 		fwdY = -(float) Math.cos(rad);
-		rightX = (float) Math.cos(rad);
-		rightY = (float) Math.sin(rad);
+		rightX = -fwdY;
+		rightY = fwdX;
 		driveX += fwdX * motor;
 		driveY += fwdY * motor;
 		driveTolerance += Math.abs(motor);

@@ -513,6 +513,34 @@ static void *NativeIvar(id object, const char *name)
 		dispatch_sync(dispatch_get_main_queue(), cleanup);
 }
 
+- (void)testMotionCopyCanMoveBetweenScenes
+{
+	TGScene *first = [TGScene new], *second = [TGScene new];
+	TGSprite *source = [TGSprite new], *copy = [TGSprite new];
+	[first add:source];
+	[first add:copy];
+	XCTAssertTrue([first beginMotionTrack:source capacity:10]);
+	[first update:.0625f];
+	NSString *take = [first splitMotionTrack:62.5 keep:YES];
+	XCTAssertTrue([first playMotionTrack:copy offset:0 encoded:take duration:63]);
+	[first remove:copy];
+	[second add:copy];
+	copy.visible = YES;
+	[first update:.0625f];
+	XCTAssertTrue(copy.visible);
+	[first endMotionTrack];
+	[second remove:copy];
+	[first add:copy];
+	XCTAssertTrue([first startMotionCapture:source capacity:10]);
+	[first update:.0625f];
+	XCTAssertTrue([first playMotionCapture:copy zOffset:0]);
+	[first remove:copy];
+	[second add:copy];
+	copy.visible = YES;
+	[first clear];
+	XCTAssertTrue(copy.visible);
+}
+
 - (void)testMotionPauseAndRemoval
 {
 	TGScene *scene = [TGScene new];

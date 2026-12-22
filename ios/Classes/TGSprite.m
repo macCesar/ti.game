@@ -312,6 +312,8 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	float startVelocityY = self.velocityY;
 	if (self.carMode) {
 		[self updateCar:dt];
+	} else if (_contactYaw != 0.0f) {
+		_contactYaw = 0.0f;
 	}
 	float angularVelocity = self.angularVelocity;
 	if (angularVelocity != 0.0f) {
@@ -476,6 +478,15 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	}
 }
 
+static double TGCorneringTraction(double load)
+{
+	// Smooth the transition from full grip to the acceleration cap over 80–120% load.
+	const double transition = 0.2;
+	if (load <= 1.0 - transition) return 1.0;
+	double margin = fmax(0.0, 1.0 + transition - load);
+	return (1.0 - margin * margin / (4.0 * transition)) / load;
+}
+
 /**
  * Arcade top-down car model — see the Android twin for the full physics
  * commentary. Finite lateral grip is what makes the car drift.
@@ -485,8 +496,8 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	float rad = self.rotation * (float)M_PI / 180.0f;
 	float fwdX = sinf(rad);
 	float fwdY = -cosf(rad);
-	float rightX = cosf(rad);
-	float rightY = sinf(rad);
+	float rightX = -fwdY;
+	float rightY = fwdX;
 
 	float velocityX = self.velocityX;
 	float velocityY = self.velocityY;
@@ -508,6 +519,9 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	NSArray<NSNumber *> *wheels = self.wheelContacts;
 	if (wheels != nil && base > 0.0f) {
 		// FL, FR, RL, RR. Sum equal quarter loads and moments about the center.
+		// Lever arms in wheelbase units. Assume a track width of 70% of the wheelbase.
+		const float halfTrack = 0.35f, halfWheelbase = 0.5f;
+		const float maxYawRate = 5.0f, yawDamping = 1.1f; // rad/s and 1/s
 		float drive = 0, rolling = 0, adhesion = 0, torque = 0;
 		int pedal = motor * vForward < 0 ? 1 : 0;
 		for (int k = 0; k < 16; k += 4) {
@@ -519,15 +533,17 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 			drive += power;
 			rolling += loss;
 			adhesion += friction;
-			torque -= side * 0.35f * (power - loss * vForward)
-				+ axle * 0.5f * friction * self.grip * vLateral;
+			torque -= side * halfTrack * (power - loss * vForward)
+				+ axle * halfWheelbase * friction * lateral * vLateral;
 		}
 		motor = drive * 0.25f;
 		resistance = rolling * 0.25f;
-		lateral *= adhesion * 0.25f;
-		limit *= MAX(0.05f, adhesion * 0.25f);
-		self.contactYaw = MAX(-5.0f, MIN(5.0f,
-			(self.contactYaw + torque * dt / base) / (1.0f + (1.1f + lateral) * dt)));
+		float meanGrip = adhesion * 0.25f;
+		lateral *= meanGrip;
+		// Keep a small steering budget on ice. A zero limit disables the cap.
+		limit *= MAX(0.05f, meanGrip);
+		self.contactYaw = MAX(-maxYawRate, MIN(maxYawRate,
+			(self.contactYaw + torque * dt / base) / (1.0f + (yawDamping + lateral) * dt)));
 		if (fabsf(vForward) + fabsf(vLateral) < 0.1f) self.contactYaw = 0;
 	} else {
 		self.contactYaw = 0;
@@ -557,10 +573,8 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 			}
 			double yaw = vForward * tan(angle) / base;
 			double load = fabs(yaw) * speed / limit;
-			if (load > 0.8 || oldLateral != 0.0f) {
-				// Round the corner of min(load, 1) between 80% and 120%.
-				double margin = fmax(0.0, 1.2 - load);
-				double traction = load <= 0.8 ? 1.0 : (1.0 - margin * margin / 0.8) / load;
+			double traction = TGCorneringTraction(load);
+			if (traction < 1.0 || oldLateral != 0.0f) {
 				yaw *= traction;
 
 				// The tires transmit only part of the body's turn to the
@@ -588,8 +602,8 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 
 	if (self.contactYaw != 0) {
 		float twist = self.contactYaw * dt;
-		self.rotation += twist * 57.29578f;
-		// Body self.rotation must not instantly rotate the momentum.
+		self.rotation += (float)(twist * 180.0 / M_PI);
+		// Body rotation must not instantly rotate the momentum.
 		float c = (float) cosf(twist), s = (float) sinf(twist);
 		float forward = vForward;
 		vForward = forward * c + vLateral * s;
@@ -605,8 +619,8 @@ static const NSTimeInterval TGImpactTimeEpsilon = 1e-9;
 	rad = self.rotation * (float)M_PI / 180.0f;
 	fwdX = sinf(rad);
 	fwdY = -cosf(rad);
-	rightX = cosf(rad);
-	rightY = sinf(rad);
+	rightX = -fwdY;
+	rightY = fwdX;
 	_driveX += fwdX * motor;
 	_driveY += fwdY * motor;
 	_driveTolerance += fabsf(motor);

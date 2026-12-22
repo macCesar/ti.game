@@ -102,6 +102,11 @@ static void orthoM(float *m, float left, float right, float bottom, float top,
 	}
 }
 
+static BOOL TGIsLightSource(TGBlendMode mode)
+{
+	return mode == TGBlendModeLight || mode == TGBlendModeLightAccent;
+}
+
 - (void)beginWorld:(float)left top:(float)top scale:(float)scale width:(float)visibleW
 {
 	[_batch begin:_projection screenProjection:_screenProjection
@@ -182,8 +187,9 @@ static void orthoM(float *m, float left, float right, float bottom, float top,
 	BOOL hasLight = NO;
 	for (TGSprite *s in sprites) {
 		[self ensureSheetLoadedOnce:s.sheet];
-		if ((s.blendMode == TGBlendModeLight || s.blendMode == TGBlendModeLightAccent) && s.visible && [s effectiveOpacity] > 0.0f
-			&& [self sprite:s inViewLeft:left top:top right:right bottom:bottom]) hasLight = YES;
+		if (!hasLight && TGIsLightSource(s.blendMode) && [self sprite:s inViewLeft:left top:top right:right bottom:bottom]) {
+			hasLight = YES;
+		}
 	}
 	for (TGParticleEmitter *e in emitters) {
 		[self ensureSheetLoadedOnce:e.sheet];
@@ -223,9 +229,11 @@ static void orthoM(float *m, float left, float right, float bottom, float top,
 			[self beginWorld:left top:top scale:scale width:visibleW];
 			_batch.maskPass = YES;
 			for (TGSprite *s in sprites) {
-				if (((s.blendMode == TGBlendModeLight || s.blendMode == TGBlendModeLightAccent) || s.blendMode == TGBlendModeLitCover)
-					&& s.visible && [s effectiveOpacity] > 0.0f
-					&& [self sprite:s inViewLeft:left top:top right:right bottom:bottom]) [_batch draw:s];
+				TGBlendMode mode = s.blendMode;
+				if ((TGIsLightSource(mode) || mode == TGBlendModeLitCover)
+						&& [self sprite:s inViewLeft:left top:top right:right bottom:bottom]) {
+					[_batch draw:s];
+				}
 			}
 			[_batch end];
 			_batch.maskPass = NO;
@@ -269,8 +277,7 @@ static void orthoM(float *m, float left, float right, float bottom, float top,
 		while (nextRope < ropes.count && ropes[nextRope].zIndex < s.zIndex) {
 			[ropes[nextRope++] draw:_batch];
 		}
-		if (s.visible && [s effectiveOpacity] > 0.0f
-				&& [self sprite:s inViewLeft:left top:top right:right bottom:bottom]) {
+		if ([self sprite:s inViewLeft:left top:top right:right bottom:bottom]) {
 			visibleSprites++;
 			[_batch draw:s];
 		}
@@ -432,6 +439,7 @@ static void orthoM(float *m, float left, float right, float bottom, float top,
  */
 - (BOOL)sprite:(TGSprite *)s inViewLeft:(float)left top:(float)top right:(float)right bottom:(float)bottom
 {
+	if (!s.visible || !([s effectiveOpacity] > 0.0f)) return NO;
 	float w = [s drawWidth] * fabsf(s.scaleX);
 	float h = [s drawHeight] * fabsf(s.scaleY);
 	float rx = MAX(s.anchorX, 1.0f - s.anchorX) * w;

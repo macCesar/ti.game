@@ -63,6 +63,21 @@ public class TrackCheck {
   scene.motion.step(.25); scene.motion.step(.3125);
   assert g.visible && g.rotation%360==0;
   assert scene.endMotionCapture(true).contains("2,62.5,") && !g.visible;
+  // Another scene owns the copy before the original scene gets a new frame.
+  assert scene.startMotionCapture(s,10);
+  scene.motion.step(0);
+  assert scene.playMotionCapture(g,0);
+  scene.motion.step(.1);
+  g.scene = new TrackCheck();
+  scene.endMotionCapture(false);
+  assert g.visible : "ending a comparison hid a transferred copy";
+  g.scene = scene;
+  assert scene.beginMotionTrack(s,10);
+  assert scene.playMotionTrack(g,0,MotionTrack.encode(p),156);
+  scene.track.step(.015625f);
+  g.scene = new TrackCheck();
+  scene.endMotionTrack();
+  assert g.visible : "ending a track hid a transferred copy";
  }
 }
 '''
@@ -125,6 +140,21 @@ int main() { @autoreleasepool {
  [scene.motion step:.25]; [scene.motion step:.3125];
  assert(g.visible && fmod(g.rotation,360)==0);
  assert([[scene endMotionCapture:YES] containsString:@"2,62.500000,"] && !g.visible);
+ Scene *other = [Scene new];
+ assert([scene startMotionCapture:s capacity:10]);
+ [scene.motion step:0];
+ assert([scene playMotionCapture:g zOffset:0]);
+ [scene.motion step:.1];
+ g.scene=other;
+ [scene endMotionCapture:NO];
+ assert(g.visible);
+ g.scene=scene;
+ assert([scene beginMotionTrack:s capacity:10]);
+ assert([scene playMotionTrack:g offset:0 encoded:archive duration:156]);
+ [scene.motionTrack step:.015625f];
+ g.scene=other;
+ [scene endMotionTrack];
+ assert(g.visible);
 } return 0; }
 '''
 

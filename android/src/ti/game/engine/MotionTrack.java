@@ -9,6 +9,8 @@ final class MotionTrack
 {
 	static final int LIMIT = 24000;
 	private static final int STRIDE = 5, BYTES = 24, MAGIC = 0x324d4754; // TGM2
+	// Base64 uses four characters per group of three bytes, including padding.
+	static final int MAX_ENCODED_LENGTH = 4 * ((8 + LIMIT * BYTES + 2) / 3);
 	final Sprite source;
 	Sprite target;
 	private final double[] live;
@@ -61,20 +63,26 @@ final class MotionTrack
 		}
 		while (cursor + STRIDE < replay.length && replay[cursor + STRIDE] <= time) cursor += STRIDE;
 		int a = cursor, b = Math.min(cursor + STRIDE, replay.length - STRIDE);
-		double t = b == a ? 0 : (time - replay[a]) / (replay[b] - replay[a]);
-		target.x = (float) (replay[a+1] + (replay[b+1] - replay[a+1]) * t);
-		target.y = (float) (replay[a+2] + (replay[b+2] - replay[a+2]) * t);
-		target.rotation = (float) angle(replay[a+3], replay[b+3], t);
-		int z = (int) replay[a+4] + offset;
+		boolean changed = applyPose(target, replay, a, b, time, (int) replay[a+4] + offset);
+		target.visible = true;
+		return changed;
+	}
+
+	// Both buffers start each sample with time, x, y and rotation.
+	static boolean applyPose(Sprite target, double[] samples, int a, int b, double time, int z)
+	{
+		double t = b == a ? 0 : (time - samples[a]) / (samples[b] - samples[a]);
+		target.x = (float) (samples[a+1] + (samples[b+1] - samples[a+1]) * t);
+		target.y = (float) (samples[a+2] + (samples[b+2] - samples[a+2]) * t);
+		target.rotation = (float) angle(samples[a+3], samples[b+3], t);
 		boolean changed = target.zIndex != z;
 		if (changed) target.zIndex = z;
-		target.visible = true;
 		return changed;
 	}
 
 	void hide()
 	{
-		if (target != null) target.visible = false;
+		if (target != null && target.scene == source.scene) target.visible = false;
 		target = null;
 		replay = null;
 	}

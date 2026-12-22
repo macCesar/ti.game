@@ -99,6 +99,49 @@ static double TGMotionAngle(double a, double b, double t)
 	return a + turn * t;
 }
 
+// TGM2: 8 byte header, then little-endian poses. All supported Apple
+// architectures are little-endian. Never persist pointers or control inputs.
+typedef struct {
+	double time;
+	float x, y, angle;
+	int32_t z;
+} TGRecordedPose;
+_Static_assert(sizeof(TGRecordedPose) == 24, "Invalid TGM2 layout");
+static const uint32_t TGTrackMagic = 0x324d4754;
+
+static uint32_t TGTrackChecksum(NSData *data)
+{
+	const uint8_t *bytes = data.bytes;
+	uint32_t h = 0x811c9dc5;
+	for (NSUInteger i = 8; i < data.length; i++) h = (h ^ bytes[i]) * 0x01000193;
+	return h;
+}
+
+static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, double time)
+{
+	if (time >= b.time) return b;
+	if (time <= a.time) return a;
+	double t = (time - a.time) / (b.time - a.time);
+	return (TGRecordedPose){ time, a.x + ((double)b.x - a.x) * t,
+		a.y + ((double)b.y - a.y) * t, TGMotionAngle(a.angle, b.angle, t), a.z };
+}
+
+static BOOL TGApplyPose(TGSprite *target, TGRecordedPose p, int offset)
+{
+	target.x = p.x;
+	target.y = p.y;
+	target.rotation = p.angle;
+	int z = (int)((int64_t)p.z + offset);
+	BOOL changed = target.zIndex != z;
+	if (changed) target.zIndex = z;
+	return changed;
+}
+
+static BOOL TGCanReplay(id scene, TGSprite *source, TGSprite *target)
+{
+	return target != source && target.scene == scene && !target.carMode && !target.collisionGroup && !target.attachTarget;
+}
+
 // One bounded take. Only the scene writes samples, after collision resolution.
 // The optional comparison observes the live source and the visual copy together.
 typedef struct {
@@ -160,13 +203,9 @@ typedef struct {
 	if (shown) {
 		while (cursor + 1 < count && points[cursor + 1].time <= live.time) cursor++;
 		TGMotionPoint a = points[cursor], b = points[MIN(cursor + 1, count - 1)];
-		double t = b.time > a.time ? (live.time - a.time) / (b.time - a.time) : 0;
-		target.x = a.x + (b.x - a.x) * t;
-		target.y = a.y + (b.y - a.y) * t;
-		target.rotation = TGMotionAngle(a.angle, b.angle, t);
-		int z = (int)((int64_t)a.z + zOffset);
-		reordered = target.zIndex != z;
-		if (reordered) target.zIndex = z;
+		TGRecordedPose pose = TGInterpolatePose((TGRecordedPose){ a.time, a.x, a.y, a.angle, a.z },
+			(TGRecordedPose){ b.time, b.x, b.y, b.angle, b.z }, live.time);
+		reordered = TGApplyPose(target, pose, zOffset);
 	}
 	target.visible = shown;
 	comparison[observed++] = (TGMotionComparison){ live, target.x, target.y, target.rotation, target.zIndex, shown };
@@ -191,33 +230,6 @@ typedef struct {
 	return text;
 }
 @end
-
-// TGM2: 8 byte header, then little-endian poses. All supported Apple
-// architectures are little-endian. Never persist pointers or control inputs.
-typedef struct {
-	double time;
-	float x, y, angle;
-	int32_t z;
-} TGRecordedPose;
-_Static_assert(sizeof(TGRecordedPose) == 24, "Invalid TGM2 layout");
-static const uint32_t TGTrackMagic = 0x324d4754;
-
-static uint32_t TGTrackChecksum(NSData *data)
-{
-	const uint8_t *bytes = data.bytes;
-	uint32_t h = 0x811c9dc5;
-	for (NSUInteger i = 8; i < data.length; i++) h = (h ^ bytes[i]) * 0x01000193;
-	return h;
-}
-
-static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, double time)
-{
-	if (time >= b.time) return b;
-	if (time <= a.time) return a;
-	double t = (time - a.time) / (b.time - a.time);
-	return (TGRecordedPose){ time, a.x + ((double)b.x - a.x) * t,
-		a.y + ((double)b.y - a.y) * t, TGMotionAngle(a.angle, b.angle, t), a.z };
-}
 
 @interface TGMotionTrack : NSObject {
 @public
@@ -253,7 +265,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 
 - (void)hide
 {
-	target.visible = NO;
+	if (target.scene == source.scene) target.visible = NO;
 	target = nil;
 	replay = nil;
 }
@@ -272,12 +284,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 	}
 	while (cursor < last && poses[cursor+1].time <= time) cursor++;
 	TGRecordedPose p = TGInterpolatePose(poses[cursor], poses[MIN(cursor + 1, last)], time);
-	target.x = p.x;
-	target.y = p.y;
-	target.rotation = p.angle;
-	int z = (int)((int64_t)p.z + offset);
-	BOOL changed = target.zIndex != z;
-	if (changed) target.zIndex = z;
+	BOOL changed = TGApplyPose(target, p, offset);
 	target.visible = YES;
 	return changed;
 }
@@ -581,6 +588,12 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 	if (self.followTarget == sprite) {
 		self.followTarget = nil; // the camera must not chase (or retain) a sprite that left
 	}
+	// Detach before a removed sprite can be reused, even while paused.
+	TGMotionTrack *track = self.motionTrack;
+	if (track && track->source == sprite) [self endMotionTrack];
+	else if (track && track->target == sprite) [track hide];
+	TGMotionCapture *take = self.motion;
+	if (take && (take->source == sprite || take->target == sprite)) [self endMotionCapture:NO];
 	[sprite markImpactGatesStale];
 	sprite.scene = nil;
 	sprite.attachTarget = nil;
@@ -659,9 +672,10 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 
 - (BOOL)playMotionTrack:(TGSprite *)target offset:(int)offset encoded:(NSString *)encoded duration:(int)duration
 {
-	if (encoded.length > 768012 || duration <= 0) return NO;
+	const NSUInteger maxBytes = 8 + TGTrackLimit * sizeof(TGRecordedPose);
+	if (encoded.length > 4 * ((maxBytes + 2) / 3) || duration <= 0) return NO;
 	NSData *data = [[NSData alloc] initWithBase64EncodedString:encoded options:0];
-	if (data.length < 8 + 2 * sizeof(TGRecordedPose) || data.length > 8 + TGTrackLimit * sizeof(TGRecordedPose)
+	if (data.length < 8 + 2 * sizeof(TGRecordedPose) || data.length > maxBytes
 		|| (data.length - 8) % sizeof(TGRecordedPose)) return NO;
 	const uint32_t *header = data.bytes;
 	if (header[0] != TGTrackMagic || header[1] != TGTrackChecksum(data)) return NO;
@@ -675,8 +689,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 	if (fabs(poses[n-1].time - duration) > 1) return NO;
 	@synchronized (_sprites) {
 		TGMotionTrack *track = self.motionTrack;
-		if (!track || target == track->source || target.scene != self ||
-			target.carMode || target.collisionGroup || target.attachTarget) return NO;
+		if (!track || !TGCanReplay(self, track->source, target)) return NO;
 		[track hide];
 		track->target = target;
 		track->offset = offset;
@@ -714,8 +727,8 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 {
 	@synchronized (_sprites) {
 		TGMotionCapture *take = self.motion;
-		if (!take || take->target || !take->count || take->count == take->capacity || take->overflow || target == take->source ||
-			target.scene != self || target.carMode || target.collisionGroup || target.attachTarget) return NO;
+		if (!take || take->target || !take->count || take->count == take->capacity || take->overflow ||
+			!TGCanReplay(self, take->source, target)) return NO;
 		take->target = target;
 		take->zOffset = offset;
 		return YES;
@@ -729,7 +742,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 		take = self.motion;
 		if (!take) return nil;
 		self.motion = nil;
-		take->target.visible = NO;
+		if (take->target.scene == self) take->target.visible = NO;
 	}
 	return exportTrace && !take->overflow ? [take trace] : nil;
 }
@@ -1017,8 +1030,7 @@ static TGRecordedPose TGInterpolatePose(TGRecordedPose a, TGRecordedPose b, doub
 		@synchronized (_sprites) {
 			TGMotionCapture *take = self.motion;
 			if (take && (take->source.scene != self || (take->target && take->target.scene != self))) {
-				take->target.visible = NO;
-				self.motion = nil;
+				[self endMotionCapture:NO];
 			} else if ([take step:_physicsTime]) {
 				_zOrderDirty = YES;
 				_snapshotCache = nil;
@@ -2087,6 +2099,14 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 	s.frameDeltaY -= dy * back;
 }
 
+// Populate the shared contact normal and penetration for either resolver.
+- (BOOL)boxContact:(TGSprite *)a with:(TGSprite *)b offsetX:(float)bOffsetX
+{
+	[a hitBox:_boxA];
+	[self shiftedHitBox:b offsetX:bOffsetX out:_boxB];
+	return [self obb:_boxA vsObb:_boxB out:_contact];
+}
+
 /** Shape-aware overlap test (rect/rect, circle/circle, circle/rect, and
  *  either of those against a rect that turns with its sprite). */
 - (BOOL)shapesOverlap:(TGSprite *)a with:(TGSprite *)b offsetX:(float)bOffsetX
@@ -2102,9 +2122,7 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 							radius:[circle hitRadius] vsObb:_boxB
 								vx:0.0f vy:0.0f out:_contact];
 		}
-		[a hitBox:_boxA];
-		[self shiftedHitBox:b offsetX:bOffsetX out:_boxB];
-		return [self obb:_boxA vsObb:_boxB out:_contact];
+		return [self boxContact:a with:b offsetX:bOffsetX];
 	}
 	if (a.circleHitbox && b.circleHitbox) {
 		[a hitCenter:_centerA];
@@ -2457,9 +2475,7 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 			}
 			float nx, ny, penetration;
 			if (a.obbHitbox) {
-				[a hitBox:_boxA];
-				[self shiftedHitBox:b offsetX:[self periodicOffsetFrom:a to:b] out:_boxB];
-				if (![self obb:_boxA vsObb:_boxB out:_contact]) {
+				if (![self boxContact:a with:b offsetX:[self periodicOffsetFrom:a to:b]]) {
 					continue;
 				}
 				nx = _contact[0];
@@ -2588,9 +2604,7 @@ static BOOL TGRectTouchesObb(float minX, float minY, float maxX, float maxY, con
 				// tilted platform pushes along its own face — which is what
 				// lets a rider slide down a slope instead of standing on an
 				// invisible ledge.
-				[s hitBox:_boxA];
-				[self shiftedHitBox:solid offsetX:solidOffsetX out:_boxB];
-				if (![self obb:_boxA vsObb:_boxB out:_contact]) {
+				if (![self boxContact:s with:solid offsetX:solidOffsetX]) {
 					continue;
 				}
 				float nx = _contact[0];

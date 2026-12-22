@@ -142,7 +142,7 @@ def run():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         methods = '\n'.join(method('android/src/ti/game/engine/Scene.java', sig) for sig in (
-            'private boolean obbVsObb(', 'private boolean bilateralPair(', 'private void resolveBilateralPairs('))
+            'private boolean obbVsObb(', 'private boolean boxContact(', 'private boolean bilateralPair(', 'private void resolveBilateralPairs('))
         checks = cases.replace('STEP','scene.resolveBilateralPairs(scene.tagged);').replace('YES','true').replace('NO','false')
         (root/'Push.java').write_text(java.replace('METHODS',methods).replace('CASES',checks))
         subprocess.run(['javac','Push.java'],cwd=root,check=True)
@@ -151,7 +151,7 @@ def run():
         if platform.system() != 'Darwin':
             return
         methods = '\n'.join(method('ios/Classes/TGScene.m', sig) for sig in (
-            '- (BOOL)obb:', '- (BOOL)isBilateralPair:', '- (void)resolveBilateralPairs:'))
+            '- (BOOL)obb:', '- (BOOL)boxContact:', '- (BOOL)isBilateralPair:', '- (void)resolveBilateralPairs:'))
         checks = cases.replace('STEP','[self resolveBilateralPairs:_tagged];')
         (root/'Push.m').write_text(objc.replace('METHODS',methods).replace('CASES',checks))
         subprocess.run(['clang','-fobjc-arc','-framework','Foundation','Push.m','-o','push'],cwd=root,check=True)

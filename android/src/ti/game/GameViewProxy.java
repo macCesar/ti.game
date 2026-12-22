@@ -95,7 +95,7 @@ public class GameViewProxy extends TiViewProxy
 	@Kroll.method
 	public boolean playMotionTrack(Object target, int offset, String data, int duration)
 	{
-		if (!(target instanceof SpriteProxy) || data == null || data.length() > 768012) return false;
+		if (!(target instanceof SpriteProxy) || data == null || data.length() > Scene.MAX_MOTION_DATA_LENGTH) return false;
 		try {
 			return scene.playMotionTrack(((SpriteProxy) target).getSprite(), offset, Base64.decode(data, Base64.NO_WRAP), duration);
 		} catch (IllegalArgumentException invalid) {

@@ -46,7 +46,8 @@ public class SpriteBatch
 		+ "void main() {\n"
 		+ "  gl_Position = uProj * vec4(aPos, 0.0, 1.0);\n"
 		+ "  vUV = aUV;\n"
-		+ "  vLocal = vec2(step(1.5, abs(aColor.a)), step(0.0, aColor.a)); vColor = vec4(aColor.rgb, abs(aColor.a) - 2.0 * vLocal.x);\n"
+		+ "  vLocal = vec2(step(1.5, abs(aColor.a)), step(0.0, aColor.a));\n"
+		+ "  vColor = vec4(aColor.rgb, abs(aColor.a) - 2.0 * vLocal.x);\n"
 		+ "}\n";
 
 	private static final String FRAGMENT_SHADER =
@@ -97,19 +98,20 @@ public class SpriteBatch
 		+ "void main() {\n"
 		+ "  vec4 c = texture2D(uTex, vUV);\n"
 		+ "  if (uLightMode == 1) { gl_FragColor = c * vColor * (0.12 + 0.88 * c.a * c.a); return; }\n"
+		+ "  const float coverageScale = 2.8;\n"
 		+ "  vec4 mask = texture2D(uMask, gl_FragCoord.xy * uInverseSize);\n"
 		+ "  float a = mask.a;\n"
 		+ "  if (uLightMode >= 2) {\n"
-		+ "    float gain = 2.2 / (1.0 + 1.2 * min(1.0, 2.8 * a));\n"
+		+ "    float gain = 2.2 / (1.0 + 1.2 * min(1.0, coverageScale * a));\n"
 		+ "    float weight = smoothstep(0.66, 0.83, vLocal.y);\n"
 		+ "    if (uLightMode == 3) {\n"
 		+ "      float edge = smoothstep(0.12, 0.43, abs(vLocal.x - 0.5));\n"
-		+ "      float hood = 1.0 - smoothstep(0.12, 0.41, vLocal.y);\n"
-		+ "      weight = mix(0.18 + 0.68 * edge + 0.35 * hood * (1.0 - edge), 1.0, weight);\n"
+		+ "      float top = 1.0 - smoothstep(0.12, 0.41, vLocal.y);\n"
+		+ "      weight = mix(0.18 + 0.68 * edge + 0.35 * top * (1.0 - edge), 1.0, weight);\n"
 		+ "    }\n"
 		+ "    a = mask.r + max(0.0, a - mask.r) * gain * weight;\n"
 		+ "  }\n"
-		+ "  gl_FragColor = c * mix(vColor, vec4(vColor.a), min(1.0, 2.8 * a));\n"
+		+ "  gl_FragColor = c * mix(vColor, vec4(vColor.a), min(1.0, coverageScale * a));\n"
 		+ "}\n";
 	private int lightProgram, lightTexture, lightProjection, lightMode, lightSize;
 
