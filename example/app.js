@@ -45,6 +45,15 @@
 //   For a reusable ghost, beginMotionTrack records poses and splitMotionTrack
 //   returns a segment for playMotionTrack. See the motion reference in README.md.
 
+// Integration launcher only. Keep the highlighted demos in PR order.
+var reviewDemos = [
+	{ title: L('ra_title'), start: require('/racing-advanced') },
+	{ title: L('push_title'), start: require('/push-boxes') },
+	{ title: L('light_title'), start: require('/lighting') },
+	{ title: L('scale_title'), start: require('/display-scale') },
+	{ title: L('motion_title'), start: require('/motion-replay') }
+];
+
 var demos = [
 	{ title: 'Asteroids', start: require('/asteroids') },
 	{ title: 'Basic demo', start: require('/basic') },
@@ -55,13 +64,10 @@ var demos = [
 	{ title: 'Cards', start: require('/cards') },
 	{ title: 'Circle solids', start: require('/circles') },
 	{ title: 'Demoscene', start: require('/demoscene') },
-	{ title: L('scale_title'), start: require('/display-scale') },
 	{ title: 'Flappy pig', start: require('/flappy') },
 	{ title: 'Flip', start: require('/flip') },
 	{ title: L('demo_hitbox'), start: require('/hitbox') },
-	{ title: L('light_title'), start: require('/lighting') },
 	{ title: 'Maze (A*)', start: require('/maze') },
-	{ title: L('motion_title'), start: require('/motion-replay') },
 	{ title: L('demo_particles'), start: require('/particles') },
 	{ title: 'Path & chain', start: require('/path') },
 	{ title: 'Platformer', start: require('/platformer') },
@@ -69,9 +75,7 @@ var demos = [
 	{ title: 'Pool', start: require('/pool') },
 	{ title: 'Point & click', start: require('/pointclick') },
 	{ title: 'Puzzle demo', start: require('/puzzle') },
-	{ title: L('push_title'), start: require('/push-boxes') },
 	{ title: L('demo_racing'), start: require('/racing') },
-	{ title: L('ra_title'), start: require('/racing-advanced') },
 	{ title: 'Raycast', start: require('/raycast') },
 	{ title: 'Rhythm', start: require('/rhythm') },
 	{ title: 'Scene queries', start: require('/queries') },
@@ -119,32 +123,36 @@ const sv = Ti.UI.createScrollView({
 
 win.add(sv);
 
-// Two demos per row
-var row = null;
-demos.forEach(function (demo, index) {
-	if (index % 2 === 0) {
-		row = Ti.UI.createView({
-			layout: 'horizontal',
-			horizontalWrap: false,
-			width: Ti.UI.FILL,
-			height: Ti.UI.SIZE,
-			top: index === 0 ? 20 : 10
+function addRows(items, highlighted) {
+	var row;
+	items.forEach(function (demo, index) {
+		if (index % 2 === 0) {
+			row = Ti.UI.createView({
+				layout: 'horizontal',
+				horizontalWrap: false,
+				width: Ti.UI.FILL,
+				height: Ti.UI.SIZE,
+				top: index === 0 ? 20 : 10
+			});
+			sv.add(row);
+		}
+		var single = index % 2 === 0 && index === items.length - 1;
+		var button = Ti.UI.createButton({
+			title: demo.title,
+			left: '3%',
+			width: single ? '95%' : '46%',
+			color: highlighted ? '#202030' : '#fff',
+			backgroundColor: highlighted ? '#ffda55' : '#000',
+			borderColor: highlighted ? '#ffda55' : '#fff',
+			borderWidth: 1
 		});
-		sv.add(row);
-	}
-	var button = Ti.UI.createButton({
-		title: demo.title,
-		left: '3%',
-		width: '46%',
-		color: '#fff',
-		backgroundColor: '#000',
-		borderColor: '#fff',
-		borderWidth: 1
+		button.addEventListener('click', function () {
+			demo.start();
+		});
+		row.add(button);
 	});
-	button.addEventListener('click', function () {
-		demo.start();
-	});
-	row.add(button);
-});
+}
 
+addRows(reviewDemos, true);
+addRows(demos, false);
 win.open();
