@@ -180,7 +180,7 @@ module.exports = function () {
 		surface = null;
 		state.damaged = false;
 		terrain(track.startX, track.startY, Math.PI / 2);
-		fitCamera();
+		fitCamera(true);
 		ui.display(state);
 	}
 	function showProgress() {
@@ -245,6 +245,10 @@ module.exports = function () {
 		var slip = surface === asphalt && car.drifting ? Math.abs(vx * Math.cos(rad) + vy * Math.sin(rad)) : 0;
 		var driftLevel = Math.min(1, slip / (MAX_SPEED * 0.3));
 		setSmoke(Math.round(28 * driftLevel));
+		if (pendingFollow && state.speed) {
+			view.follow(car, pendingFollow);
+			pendingFollow = null;
+		}
 		if (boostTicks > 0) {
 			if (--boostTicks === 0) {
 				applySpeedLimit();
@@ -262,7 +266,9 @@ module.exports = function () {
 		fitCamera();
 		return cameraMode;
 	}
-	function fitCamera() {
+	var pendingFollow;
+	function fitCamera(resetLead) {
+		pendingFollow = null;
 		// Frame the opening between the fixed controls. The native camera
 		// uses fractions of the entire GL surface, including the covered area.
 		var w = viewport.width, h = viewport.height;
@@ -286,12 +292,16 @@ module.exports = function () {
 		view.cameraX = focus.x - w / 2;
 		view.cameraY = focus.y - h / 2 + (h / 2 - centerY) / scale;
 		if (overview) return;
-		view.follow(car, {
+		var options = {
 			leftMargin: 0.5 - margin / w, rightMargin: 0.5 + margin / w,
 			topMargin: (centerY - margin) / h, bottomMargin: (centerY + margin) / h,
 			maxY: track.size + pad + viewport.bottom / scale, smoothing: 0.15,
-			lookAheadX: 96, lookAheadY: 96, lookAheadSmoothing: 0.065
-		});
+			lookAheadX: 96, lookAheadY: 96, lookAheadSmoothing: 0.025
+		};
+		// Reset keeps the same sprite, so the camera still has its previous lead.
+		// Follow without look-ahead while parked to clear it on the render thread.
+		if (resetLead) pendingFollow = options;
+		view.follow(car, resetLead ? Object.assign({}, options, { lookAheadX: 0, lookAheadY: 0 }) : options);
 	}
 	view.addEventListener('resize', function (e) {
 		if (closed || !e.width || !e.height) return;

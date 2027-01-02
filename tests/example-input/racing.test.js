@@ -383,6 +383,31 @@ test('only the perimeter is solid and driving stays active at all four grass edg
 	assert.ok(!blocked(size / 2, size / 2));
 });
 
+test('reset clears camera lead until the car moves and respects overview', t => {
+	const { car, view, tick, get } = demo();
+	const follow = t.mock.method(view, 'follow');
+	const options = view.followOptions;
+	assert.equal(options.lookAheadX, 96);
+	assert.equal(options.lookAheadY, 96);
+	// At 60 Hz, advance less than three world pixels on the first lead step.
+	assert.ok(options.lookAheadX * options.lookAheadSmoothing < 3);
+	get('ra_reset').emit('click');
+	tick();
+	assert.equal(view.followOptions.lookAheadX, 0);
+	assert.equal(view.followOptions.lookAheadY, 0);
+	car.velocityX = 20;
+	tick();
+	tick();
+	assert.deepEqual(view.followOptions, options);
+	assert.equal(follow.mock.callCount(), 2);
+	get('ra_reset').emit('click');
+	get('ra_close_view').emit('click');
+	get('ra_full_track').emit('click');
+	car.velocityX = 20;
+	tick();
+	assert.equal(view.followTarget, null);
+});
+
 test('native follow leaves room for corrections and frames the car between fixed controls', () => {
 	const { view, get, car, tick, win, resize, children } = demo();
 	const verge = children.find(n => n.sheet && n.sheet.image === 'assets/racing-verge.png');
