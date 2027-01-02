@@ -77,7 +77,9 @@ static NSString *TGGamepadName(GCController *controller)
 {
 	float curX = _pending ? _pendingX : _x;
 	float curY = _pending ? _pendingY : _y;
-	if (fabsf(nx - curX) < TGAxisEpsilon && fabsf(ny - curY) < TGAxisEpsilon) {
+	// Compare releases to the last value sent to JS, not a queued sample.
+	BOOL released = (nx == 0.0f && _x != 0.0f) || (ny == 0.0f && _y != 0.0f);
+	if (!released && fabsf(nx - curX) < TGAxisEpsilon && fabsf(ny - curY) < TGAxisEpsilon) {
 		return;
 	}
 	_pendingX = nx;

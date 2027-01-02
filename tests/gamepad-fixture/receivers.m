@@ -29,7 +29,42 @@ static void press(GCController *controller, float value) {
     [controller.extendedGamepad.buttonA setValue:value];
     controller.extendedGamepad.valueChangedHandler(controller.extendedGamepad, controller.extendedGamepad.buttonA);
 }
+// Use the module's channel directly so controller calibration cannot round
+// the final sub-epsilon sample to zero before the test reaches the filter.
+@interface TGGamepadChannel : NSObject
+@property (nonatomic, weak) TiProxy *viewProxy;
+@property (nonatomic, copy) NSString *event, *name;
+@property (nonatomic) BOOL twoAxes;
+- (void)update:(float)x y:(float)y;
+@end
+
+static BOOL releaseEdges(BOOL stick) {
+    TiProxy *proxy = [TiProxy new];
+    TGGamepadChannel *channel = [TGGamepadChannel new];
+    channel.viewProxy = proxy;
+    channel.event = stick ? @"stick" : @"trigger";
+    channel.name = stick ? @"left" : @"l2";
+    channel.twoAxes = stick;
+    [channel update:0.004f y:0];
+    if (proxy.events.count) return NO;
+    [channel update:0.8f y:0];
+    [channel update:0.005f y:0];
+    [channel update:0 y:0];
+    if (proxy.events.count != 2) return NO;
+    NSDictionary *data = proxy.events.lastObject[@"data"];
+    if (![data[stick ? @"x" : @"value"] isEqual:@0]) return NO;
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.08]];
+    if (proxy.events.count != 2) return NO;
+    if (stick) {
+        [channel update:0.7f y:0.005f];
+        [channel update:0.7f y:0];
+        if (proxy.events.count != 4 || ![proxy.events.lastObject[@"data"][@"y"] isEqual:@0]) return NO;
+    }
+    return YES;
+}
+
 int main(void) { @autoreleasepool {
+    if (!releaseEdges(YES) || !releaseEdges(NO)) { NSLog(@"FAIL sub-epsilon release"); return 1; }
     GCController *controller = [GCController controllerWithExtendedGamepad];
     for (int order = 0; order < 2; order++) {
         TiProxy *menu = [TiProxy new], *game = [TiProxy new];

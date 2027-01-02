@@ -232,7 +232,9 @@ public final class GamepadController implements InputManager.InputDeviceListener
 
 		void update(float nx, float ny)
 		{
-			if (Math.abs(nx - (pending ? pendingX : x)) < AXIS_EPSILON
+			// Compare releases to the last value sent to JS, not a queued sample.
+			boolean released = (nx == 0f && x != 0f) || (ny == 0f && y != 0f);
+			if (!released && Math.abs(nx - (pending ? pendingX : x)) < AXIS_EPSILON
 				&& Math.abs(ny - (pending ? pendingY : y)) < AXIS_EPSILON) {
 				return;
 			}
