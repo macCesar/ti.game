@@ -64,6 +64,10 @@ function demo(example = '/racing-advanced', osname = 'android', physics, width =
 	if (example === '/racing') resize(width, 642);
 	else resize(360, 680);
 	const car = children.find(n => n.carMode);
+	car.readState = () => {
+		const { x, y, rotation, velocityX, velocityY, drifting, gear, engineRpm, throttle } = car;
+		return { x, y, rotation, velocityX, velocityY, drifting, gear, engineRpm, throttle };
+	};
 	const get = key => children.find(n => n.accessibilityLabel === key || (n.text === key && n.touchEnabled !== false))
 		|| children.find(n => n.text === key);
 	function tick(x = car.x, y = car.y) {
@@ -72,6 +76,63 @@ function demo(example = '/racing-advanced', osname = 'android', physics, width =
 	}
 	return { car, view, win, app, get, tick, resize, timers, children, sounds };
 }
+
+test('Racing (Advanced) reads the car once per active tick', t => {
+	const { car, tick, app, get } = demo();
+	const sample = { ...car.readState(), gear: 3, engineRpm: 4200, drifting: true };
+	const read = t.mock.method(car, 'readState', () => sample);
+	for (const name of ['gear', 'engineRpm', 'drifting']) {
+		Object.defineProperty(car, name, { get() { assert.fail('Repeated car.' + name); } });
+	}
+	tick();
+	assert.equal(read.mock.callCount(), 1);
+	assert.ok(get('ra_gear 3 4200'));
+	assert.ok(get('ra_drift'));
+	app.emit('pause');
+	tick();
+	assert.equal(read.mock.callCount(), 1);
+	app.emit('resume');
+	tick();
+	assert.equal(read.mock.callCount(), 2);
+});
+
+test('Racing (Advanced) only writes changed dashboard properties', () => {
+	const { car, get, tick } = demo();
+	car.gear = 1;
+	tick();
+	const writes = [];
+	function watch(key, property = 'text') {
+		const label = get(key);
+		let current = label[property];
+		Object.defineProperty(label, property, {
+			get() { return current; },
+			set(value) { writes.push([key, property, value]); current = value; }
+		});
+	}
+	for (const key of ['ra_lap 1 0 9', 'ra_speed 0', 'ra_gear 1 900', 'ra_asphalt', 'ra_turbo']) watch(key);
+	watch('ra_missed_gate', 'visible');
+	watch('ra_asphalt', 'backgroundColor');
+	watch('ra_turbo', 'backgroundColor');
+	tick();
+	assert.deepEqual(writes, []);
+	car.velocityX = 42;
+	car.engineRpm = 1800;
+	tick();
+	tick();
+	assert.deepEqual(writes, [
+		['ra_speed 0', 'text', 'ra_speed 42'],
+		['ra_gear 1 900', 'text', 'ra_gear 1 1800']
+	]);
+	writes.length = 0;
+	car.drifting = true;
+	tick();
+	get('ra_suspension').emit('click');
+	tick();
+	assert.deepEqual(writes, [
+		['ra_asphalt', 'text', 'ra_drift'],
+		['ra_asphalt', 'backgroundColor', '#902e25']
+	]);
+});
 
 test('Racing uses the same course and controls for both tire models', () => {
 	const classic = demo('/racing');

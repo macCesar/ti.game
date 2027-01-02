@@ -47,6 +47,7 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 	private SpriteSheetProxy sheetProxy;
 	private String glowColor;
 	private String tintColor;
+	private boolean usesThrust;
 
 	public SpriteProxy()
 	{
@@ -310,7 +311,7 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 				TiConvert.toFloat(options.get("angularVelocity"), sprite.angularVelocity);
 		}
 		if (options.containsKey("thrust")) {
-			sprite.thrust = TiConvert.toFloat(options.get("thrust"), sprite.thrust);
+			setThrust(TiConvert.toFloat(options.get("thrust"), sprite.thrust));
 		}
 		if (options.containsKey("wrapAround")) {
 			sprite.wrapAround = TiConvert.toBoolean(options.get("wrapAround"), false);
@@ -996,6 +997,7 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 	@Kroll.setProperty
 	public void setThrust(float value)
 	{
+		usesThrust = true;
 		sprite.thrust = value;
 	}
 
@@ -1593,6 +1595,67 @@ public class SpriteProxy extends KrollProxy implements Sprite.SpriteEventListene
 	public boolean getOnWallRight()
 	{
 		return sprite.wallSide > 0;
+	}
+
+	private static final int STATE_THRUST = 1;
+	private static final int STATE_CONTACTS = 2;
+	private static final int STATE_CAR = 4;
+	private static final int STATE_GEARS = 8;
+	private static final int STATE_DYNAMICS = 16;
+
+	// A double[] goes through the SDK's numeric array converter. Object lets Kroll
+	// detect the array type at runtime and preserves integer frame numbers.
+	@Kroll.method
+	public Object _readStateValues()
+	{
+		Set<String> groups = sprite.solidWith;
+		boolean contacts = groups != null && !groups.isEmpty();
+		boolean car = sprite.carMode;
+		boolean gears = car && sprite.gearSpeeds != null;
+		boolean dynamics = car && sprite.dynamics != null;
+		int flags = (usesThrust ? STATE_THRUST : 0) | (contacts ? STATE_CONTACTS : 0)
+			| (car ? STATE_CAR : 0) | (gears ? STATE_GEARS : 0) | (dynamics ? STATE_DYNAMICS : 0);
+		double[] values = new double[1 + 7 + (usesThrust ? 1 : 0) + (contacts ? 3 : 0)
+			+ (car ? 3 : 0) + (gears ? 2 : 0) + (dynamics ? 10 : 0)];
+		int i = 0;
+		values[i++] = flags;
+		values[i++] = getX();
+		values[i++] = getY();
+		values[i++] = getRotation();
+		values[i++] = getVelocityX();
+		values[i++] = getVelocityY();
+		values[i++] = getAngularVelocity();
+		values[i++] = getFrame();
+		if (usesThrust) {
+			values[i++] = getThrust();
+		}
+		if (contacts) {
+			values[i++] = getOnGround() ? 1 : 0;
+			values[i++] = getOnWallLeft() ? 1 : 0;
+			values[i++] = getOnWallRight() ? 1 : 0;
+		}
+		if (car) {
+			values[i++] = getThrottle();
+			values[i++] = getSteering();
+			values[i++] = getDrifting() ? 1 : 0;
+		}
+		if (gears) {
+			values[i++] = getGear();
+			values[i++] = getEngineRpm();
+		}
+		if (dynamics) {
+			values[i++] = getForwardSpeed();
+			values[i++] = getLateralSpeed();
+			values[i++] = getWheelSpeed();
+			values[i++] = getWheelSlip();
+			values[i++] = getDriftAngle();
+			values[i++] = getTractionUsage();
+			values[i++] = getEffectiveAcceleration();
+			values[i++] = getActualSteering();
+			values[i++] = getWheelSpinning() ? 1 : 0;
+			values[i++] = getTractionControlActive() ? 1 : 0;
+		}
+		return values;
 	}
 
 	/** As a solid: riders only land on the top edge — they jump up

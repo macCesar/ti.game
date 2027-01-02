@@ -304,16 +304,46 @@ module.exports = function (win, car, reset, turbo, toggleCamera, setSpeedLimit, 
 		box(rightPanel, w - inset / 2, h / 2, inset, h);
 		return { top: headerHeight, bottom: footer, side: inset };
 	}
-	function display(state) {
-		lap.text = String.format(L('ra_lap'), state.lap, state.gates, state.total);
-		if (warning.visible !== state.missed) warning.visible = state.missed;
-		speed.text = String.format(L('ra_speed'), state.speed);
-		gear.text = String.format(L('ra_gear'), car.gear, car.engineRpm);
-		road.backgroundColor = state.damaged ? '#902e25' : blue;
-		road.text = state.surface === 'grass' ? L('ra_grass') :
-			state.surface === 'gravel' ? L('ra_gravel') : car.drifting ? L('ra_drift') : L('ra_asphalt');
-		boost.text = state.charge === 100 ? L('ra_turbo') : String.format(L('ra_charge'), state.charge);
-		boost.backgroundColor = state.surface === 'asphalt' && state.charge === 100 ? gold : '#8b99ae';
+	// Cache the values behind the labels, not the mutable race state.
+	var shown = {};
+	function display(state, sample) {
+		sample = sample || car;
+		var number = sample.gear, rpm = sample.engineRpm;
+		var surface = state.surface === 'asphalt' && sample.drifting ? 'drift' : state.surface;
+		var ready = state.surface === 'asphalt' && state.charge === 100;
+		if (shown.lap !== state.lap || shown.gates !== state.gates || shown.total !== state.total) {
+			lap.text = String.format(L('ra_lap'), state.lap, state.gates, state.total);
+			shown.lap = state.lap;
+			shown.gates = state.gates;
+			shown.total = state.total;
+		}
+		if (shown.missed !== state.missed) warning.visible = shown.missed = state.missed;
+		if (shown.speed !== state.speed) {
+			speed.text = String.format(L('ra_speed'), state.speed);
+			shown.speed = state.speed;
+		}
+		if (shown.gear !== number || shown.rpm !== rpm) {
+			gear.text = String.format(L('ra_gear'), number, rpm);
+			shown.gear = number;
+			shown.rpm = rpm;
+		}
+		if (shown.damaged !== state.damaged) {
+			road.backgroundColor = state.damaged ? '#902e25' : blue;
+			shown.damaged = state.damaged;
+		}
+		if (shown.surface !== surface) {
+			road.text = surface === 'grass' ? L('ra_grass') : surface === 'gravel' ? L('ra_gravel') :
+				surface === 'drift' ? L('ra_drift') : L('ra_asphalt');
+			shown.surface = surface;
+		}
+		if (shown.charge !== state.charge) {
+			boost.text = state.charge === 100 ? L('ra_turbo') : String.format(L('ra_charge'), state.charge);
+			shown.charge = state.charge;
+		}
+		if (shown.ready !== ready) {
+			boost.backgroundColor = ready ? gold : '#8b99ae';
+			shown.ready = ready;
+		}
 	}
 	return { layout: layout, display: display, release: release };
 };

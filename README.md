@@ -1721,6 +1721,32 @@ also accepts later assignments, while Android does not expose a setter.
 | Car | `carMode`: `false`; `throttle`, `steering`: `0`; `enginePower`: `600`; `turnRate`: `200`; `wheelbase`: `0`; `maxSteeringAngle`: `30`; `maxLateralAcceleration`: `0`; `wheelContacts`: `[]`; `grip`: `4`; `drag`: `0.6`; `skidMarks`: `false`; `skidThreshold`: `0`; `gearSpeeds`: `[]`; `gear`, `engineRpm`: `0`; `carPhysics`: `'classic'`; `brakePower`, `maxLongitudinalAcceleration`: `0`; `steeringResponse`: `90`; `tractionControl`: `false`; `counterSteerAssist`: `0` |
 | Idle and color | `idleAnimation`: `false`; `idleRotation`: `3`; `idleMovement`: `4`; `idleSpeed`: `1`; no tint or glow color; `glowBlur`: `0`; `glowOpacity`: `1`; `blend`: `'normal'` |
 
+#### Read a sprite’s current state
+
+Call `sprite.readState()` to get a new JavaScript object with the current
+motion and frame in one bridge call. Use it from a decision or HUD timer.
+For one or two values, read the properties directly. Each call builds the
+full set of fields enabled on the sprite.
+
+```js
+var state = ship.readState();
+var speed = Math.hypot(state.velocityX, state.velocityY);
+```
+
+| Enabled settings | Fields returned |
+|---|---|
+| Every sprite | `x`, `y`, `rotation`, `velocityX`, `velocityY`, `angularVelocity`, `frame` |
+| `thrust` supplied at creation or assigned later | `thrust`, including zero after release |
+| Nonempty `solidWith` | `onGround`, `onWallLeft`, `onWallRight` |
+| `carMode` | `throttle`, `steering`, `drifting` |
+| `carMode` with `gearSpeeds` | `gear`, `engineRpm` |
+| `carMode` with dynamic physics | `forwardSpeed`, `lateralSpeed`, `wheelSpeed`, `wheelSlip`, `driftAngle`, `tractionUsage`, `effectiveAcceleration`, `actualSteering`, `wheelSpinning`, `tractionControlActive` |
+
+The enabled groups keep zero and false values. The call reads the same
+getters in sequence while physics continues. A physics step may finish
+during the read. Changing the result leaves the sprite unchanged.
+No data is collected between calls.
+
 #### Transform
 
 | Property | Description |

@@ -11,6 +11,7 @@
 	TiGameSpriteSheetProxy *_sheetProxy;
 	NSString *_glowColor;
 	NSString *_tintColor;
+	BOOL _usesThrust;
 }
 
 - (instancetype)init
@@ -552,6 +553,7 @@ static NSSet<NSString *> *toGroupSet(id value)
 
 - (void)setThrust:(id)value
 {
+	_usesThrust = YES;
 	self.sprite.thrust = [TiUtils floatValue:value def:0];
 }
 
@@ -989,6 +991,48 @@ static NSSet<NSString *> *toGroupSet(id value)
 - (NSNumber *)onWallRight
 {
 	return @(self.sprite.wallSide > 0);
+}
+
+/** Read only the enabled parts of this sprite. Zero and false are valid values. */
+- (NSDictionary *)readState:(id)unused
+{
+	NSMutableDictionary *state = [NSMutableDictionary dictionary];
+	state[@"x"] = [self x];
+	state[@"y"] = [self y];
+	state[@"rotation"] = [self rotation];
+	state[@"velocityX"] = [self velocityX];
+	state[@"velocityY"] = [self velocityY];
+	state[@"angularVelocity"] = [self angularVelocity];
+	state[@"frame"] = [self frame];
+	if (_usesThrust) {
+		state[@"thrust"] = [self thrust];
+	}
+	if (self.sprite.solidWith.count) {
+		state[@"onGround"] = [self onGround];
+		state[@"onWallLeft"] = [self onWallLeft];
+		state[@"onWallRight"] = [self onWallRight];
+	}
+	if (!self.sprite.carMode) return state;
+	state[@"throttle"] = [self throttle];
+	state[@"steering"] = [self steering];
+	state[@"drifting"] = [self drifting];
+	if (self.sprite.gearSpeeds.count) {
+		state[@"gear"] = [self gear];
+		state[@"engineRpm"] = [self engineRpm];
+	}
+	if (self.sprite.dynamics) {
+		state[@"forwardSpeed"] = [self forwardSpeed];
+		state[@"lateralSpeed"] = [self lateralSpeed];
+		state[@"wheelSpeed"] = [self wheelSpeed];
+		state[@"wheelSlip"] = [self wheelSlip];
+		state[@"driftAngle"] = [self driftAngle];
+		state[@"tractionUsage"] = [self tractionUsage];
+		state[@"effectiveAcceleration"] = [self effectiveAcceleration];
+		state[@"actualSteering"] = [self actualSteering];
+		state[@"wheelSpinning"] = [self wheelSpinning];
+		state[@"tractionControlActive"] = [self tractionControlActive];
+	}
+	return state;
 }
 
 /** As a solid: riders only land on the top edge — they jump up

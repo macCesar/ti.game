@@ -236,13 +236,14 @@ module.exports = function () {
 	// tire marks, advances particles and computes the gauges every frame.
 	function tick() {
 		if (paused || closed) return;
-		var x = car.x, y = car.y;
-		var rad = car.rotation * Math.PI / 180;
+		var sample = car.readState();
+		var x = sample.x, y = sample.y;
+		var rad = sample.rotation * Math.PI / 180;
 		terrain(x, y, rad);
 		gates(x, y);
-		var vx = car.velocityX, vy = car.velocityY;
+		var vx = sample.velocityX, vy = sample.velocityY;
 		state.speed = Math.round(Math.hypot(vx, vy));
-		var slip = surface === asphalt && car.drifting ? Math.abs(vx * Math.cos(rad) + vy * Math.sin(rad)) : 0;
+		var slip = surface === asphalt && sample.drifting ? Math.abs(vx * Math.cos(rad) + vy * Math.sin(rad)) : 0;
 		var driftLevel = Math.min(1, slip / (MAX_SPEED * 0.3));
 		setSmoke(Math.round(28 * driftLevel));
 		if (boostTicks > 0) {
@@ -253,8 +254,8 @@ module.exports = function () {
 		} else if (surface === asphalt && state.speed > 30) {
 			state.charge = Math.min(100, state.charge + 1);
 		}
-		audio.update(car.engineRpm, car.throttle, driftLevel, state.surface, state.speed / MAX_SPEED);
-		ui.display(state);
+		audio.update(sample.engineRpm, sample.throttle, driftLevel, state.surface, state.speed / MAX_SPEED);
+		ui.display(state, sample);
 	}
 
 	function toggleCamera() {
